@@ -8,6 +8,7 @@ const PURPLE_LIGHT = '#A855F7'
 const PINK = '#EC4899'
 const CYAN = '#06B6D4'
 const BG = '#050510'
+const BG2 = '#0a0a1a'
 
 function useCountUp(target: number, duration = 2000) {
   const [val, setVal] = useState(0)
@@ -82,7 +83,7 @@ const pricingPlans = [
     name: 'Creator',
     price: 29,
     period: '/month',
-    color: 'rgba(124,58,237,0.15)',
+    color: `rgba(124,58,237,0.15)`,
     border: PURPLE,
     credits: '200 credits/mo',
     features: ['200 video credits/month', '720p HD resolution', 'Up to 10 second clips', 'Priority queue', 'Image-to-video', 'Commercial license', 'API access'],
@@ -94,7 +95,7 @@ const pricingPlans = [
     name: 'Studio',
     price: 99,
     period: '/month',
-    color: 'rgba(236,72,153,0.1)',
+    color: `rgba(236,72,153,0.1)`,
     border: PINK,
     credits: 'Unlimited',
     features: ['Unlimited video credits', '1080p Full HD', 'Up to 20 second clips', 'Instant queue', 'All models & styles', 'Team workspace (5 seats)', 'Dedicated support', 'White-label exports'],
@@ -103,13 +104,20 @@ const pricingPlans = [
   },
 ]
 
-function StatCard({ label, value, suffix, divisor = 1 }: { label: string; value: number; suffix: string; divisor?: number }) {
+const stats = [
+  { label: 'Videos Generated', value: 2800000, suffix: '+', prefix: '' },
+  { label: 'VBench Score', value: 8622, suffix: '%', prefix: '', divisor: 100 },
+  { label: 'Active Creators', value: 180000, suffix: '+', prefix: '' },
+  { label: 'Generation Speed', value: 30, suffix: 's avg', prefix: '' },
+]
+
+function StatCard({ label, value, suffix, prefix, divisor = 1 }: { label: string; value: number; suffix: string; prefix: string; divisor?: number }) {
   const counted = useCountUp(value)
   const display = divisor > 1 ? (counted / divisor).toFixed(2) : counted.toLocaleString()
   return (
     <div style={{ textAlign: 'center' }}>
       <div style={{ fontSize: 'clamp(2rem,5vw,3.5rem)', fontWeight: 900, letterSpacing: '-0.04em', background: `linear-gradient(135deg, ${PURPLE_LIGHT}, ${PINK})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-        {display}{suffix}
+        {prefix}{display}{suffix}
       </div>
       <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.875rem', fontWeight: 500, marginTop: 4 }}>{label}</div>
     </div>
@@ -122,6 +130,7 @@ export default function Home() {
   const [promptDemo, setPromptDemo] = useState('A futuristic city at dusk, flying cars weave between glass towers as the sun sets behind the mountains')
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const handleWaitlist = useCallback((e: React.FormEvent) => {
     e.preventDefault()
@@ -133,7 +142,10 @@ export default function Home() {
     if (!promptDemo.trim() || generating) return
     setGenerating(true)
     setGenerated(false)
-    setTimeout(() => { setGenerating(false); setGenerated(true) }, 2800)
+    setTimeout(() => {
+      setGenerating(false)
+      setGenerated(true)
+    }, 2800)
   }, [promptDemo, generating])
 
   const navLinks = ['Models', 'Studio', 'Pricing', 'API']
@@ -150,7 +162,11 @@ export default function Home() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 32, fontSize: '0.875rem' }}>
             <div style={{ display: 'flex', gap: 28, color: 'rgba(255,255,255,0.6)' }}>
               {navLinks.map(link => (
-                <a key={link} href={`#${link.toLowerCase()}`} style={{ color: 'inherit', textDecoration: 'none', fontWeight: 500 }}>{link}</a>
+                <a key={link} href={`#${link.toLowerCase()}`} style={{ color: 'inherit', textDecoration: 'none', fontWeight: 500, cursor: 'pointer', transition: 'color 0.2s' }}
+                  onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
+                  onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.6)')}>
+                  {link}
+                </a>
               ))}
             </div>
             <Link href="/studio" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', textDecoration: 'none', padding: '0.5rem 1.25rem', borderRadius: 100, fontWeight: 700, fontSize: '0.875rem', whiteSpace: 'nowrap' }}>
@@ -167,17 +183,17 @@ export default function Home() {
             <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4ade80', display: 'inline-block' }} />
             Wan 2.6 is live — faster, sharper, free
           </div>
-          <h1 style={{ fontSize: 'clamp(2.5rem,7vw,5.5rem)', fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 1.05, marginBottom: '1.5rem' }}>
+          <h1 style={{ fontSize: 'clamp(2.5rem,7vw,5.5rem)', fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 1.05, marginBottom: '1.5rem', animation: 'fadeUp 0.8s ease both' }}>
             Turn words into<br />
             <span style={{ background: `linear-gradient(135deg, ${PURPLE_LIGHT}, ${PINK}, ${CYAN})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               cinematic videos
             </span>
           </h1>
-          <p style={{ fontSize: 'clamp(1rem,2.5vw,1.3rem)', color: 'rgba(255,255,255,0.55)', maxWidth: 640, margin: '0 auto 2.5rem', lineHeight: 1.65 }}>
+          <p style={{ fontSize: 'clamp(1rem,2.5vw,1.3rem)', color: 'rgba(255,255,255,0.55)', maxWidth: 640, margin: '0 auto 2.5rem', lineHeight: 1.65, animation: 'fadeUp 0.8s 0.15s ease both' }}>
             WAN Studio harnesses Wan AI — Alibaba Tongyi Lab&apos;s open-source model that{' '}
             <strong style={{ color: 'rgba(255,255,255,0.85)' }}>outperforms Sora</strong> on VBench benchmarks — to transform your imagination into stunning video in seconds.
           </p>
-          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap', animation: 'fadeUp 0.8s 0.3s ease both' }}>
             <Link href="/studio" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', textDecoration: 'none', padding: '0.875rem 2rem', borderRadius: 100, fontWeight: 700, fontSize: '1.05rem', boxShadow: `0 0 40px rgba(124,58,237,0.4)`, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               Start Creating Free →
             </Link>
@@ -191,17 +207,30 @@ export default function Home() {
       <section style={{ maxWidth: 860, margin: '0 auto', padding: '0 clamp(1rem,4vw,3rem) 6rem' }}>
         <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 24, padding: '1.5rem', boxShadow: `0 0 80px rgba(124,58,237,0.12)` }}>
           <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', fontWeight: 600, letterSpacing: '0.08em', marginBottom: '0.75rem' }}>TRY IT NOW — DESCRIBE YOUR VIDEO</div>
-          <textarea value={promptDemo} onChange={e => setPromptDemo(e.target.value)} rows={3} style={{ width: '100%', background: 'transparent', border: 'none', outline: 'none', color: '#fff', fontSize: 'clamp(0.95rem,2.5vw,1.1rem)', lineHeight: 1.6, resize: 'none', fontFamily: 'inherit' }} />
+          <textarea
+            value={promptDemo}
+            onChange={e => setPromptDemo(e.target.value)}
+            rows={3}
+            style={{ width: '100%', background: 'transparent', border: 'none', outline: 'none', color: '#fff', fontSize: 'clamp(0.95rem,2.5vw,1.1rem)', lineHeight: 1.6, resize: 'none', fontFamily: 'inherit' }}
+          />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {['Cinematic', 'Photorealistic', 'Anime', 'Dreamlike'].map(style => (
-                <button key={style} style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)', padding: '0.3rem 0.75rem', borderRadius: 100, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 500 }}>{style}</button>
+                <button key={style} style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.6)', padding: '0.3rem 0.75rem', borderRadius: 100, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 500 }}>
+                  {style}
+                </button>
               ))}
             </div>
-            <button onClick={handleGenerate} disabled={generating} style={{ background: generating ? 'rgba(124,58,237,0.4)' : `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', border: 'none', padding: '0.65rem 1.5rem', borderRadius: 100, fontWeight: 700, cursor: generating ? 'not-allowed' : 'pointer', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              {generating ? (<><span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.8s linear infinite' }} /> Generating...</>) : '✨ Generate Video'}
+            <button
+              onClick={handleGenerate}
+              disabled={generating}
+              style={{ background: generating ? 'rgba(124,58,237,0.4)' : `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', border: 'none', padding: '0.65rem 1.5rem', borderRadius: 100, fontWeight: 700, cursor: generating ? 'not-allowed' : 'pointer', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+              {generating ? (
+                <><span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.8s linear infinite' }} /> Generating...</>
+              ) : '✨ Generate Video'}
             </button>
           </div>
+
           {(generating || generated) && (
             <div style={{ marginTop: '1.25rem', background: 'rgba(255,255,255,0.04)', borderRadius: 16, overflow: 'hidden', aspectRatio: '16/9', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,0.07)' }}>
               {generating ? (
@@ -211,11 +240,21 @@ export default function Home() {
                   <div style={{ color: 'rgba(255,255,255,0.25)', fontSize: '0.75rem', marginTop: '0.4rem' }}>~30 seconds</div>
                 </div>
               ) : (
-                <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, #1a0530, #3d1060)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-                  <div style={{ fontSize: '3rem' }}>🎬</div>
-                  <div style={{ fontWeight: 700, fontSize: '1rem' }}>Video Ready!</div>
-                  <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.8rem', textAlign: 'center', maxWidth: 300, padding: '0 1rem' }}>Your video has been generated with Wan AI</div>
-                  <Link href="/studio" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', textDecoration: 'none', padding: '0.5rem 1.25rem', borderRadius: 100, fontWeight: 700, fontSize: '0.85rem', marginTop: 8 }}>Open in Studio</Link>
+                <div style={{ width: '100%', height: '100%', position: 'relative', background: '#000' }}>
+                  <video
+                    src="https://r2.vibevideo.app/viewmax/creations/2026-08-29/video/f2b8bec0-0521-4d20-9158-08f208bc474b.mp4"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    controls
+                    style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                  />
+                  <div style={{ position: 'absolute', bottom: 12, right: 12 }}>
+                    <Link href="/studio" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', textDecoration: 'none', padding: '0.45rem 1rem', borderRadius: 100, fontWeight: 700, fontSize: '0.78rem' }}>
+                      Open Studio →
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -225,10 +264,7 @@ export default function Home() {
 
       <section style={{ maxWidth: 1200, margin: '0 auto', padding: '0 clamp(1rem,4vw,3rem) 6rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: '2rem' }}>
-          <StatCard label="Videos Generated" value={2800000} suffix="+" />
-          <StatCard label="VBench Score" value={8622} suffix="%" divisor={100} />
-          <StatCard label="Active Creators" value={180000} suffix="+" />
-          <StatCard label="Generation Speed" value={30} suffix="s avg" />
+          {stats.map(s => <StatCard key={s.label} {...s} />)}
         </div>
       </section>
 
@@ -312,7 +348,9 @@ export default function Home() {
                   </li>
                 ))}
               </ul>
-              <button style={{ width: '100%', background: plan.ctaBg, color: '#fff', border: plan.popular ? 'none' : '1px solid rgba(255,255,255,0.15)', padding: '0.85rem', borderRadius: 100, fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem' }}>{plan.cta}</button>
+              <button style={{ width: '100%', background: plan.ctaBg, color: '#fff', border: plan.popular ? 'none' : '1px solid rgba(255,255,255,0.15)', padding: '0.85rem', borderRadius: 100, fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem' }}>
+                {plan.cta}
+              </button>
             </div>
           ))}
         </div>
@@ -328,8 +366,17 @@ export default function Home() {
             </p>
             {!submitted ? (
               <form onSubmit={handleWaitlist} style={{ display: 'flex', gap: '0.75rem', maxWidth: 440, margin: '0 auto', flexWrap: 'wrap', justifyContent: 'center' }}>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="your@email.com" required style={{ flex: 1, minWidth: 220, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', padding: '0.875rem 1.25rem', borderRadius: 100, outline: 'none', fontSize: '0.95rem' }} />
-                <button type="submit" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', border: 'none', padding: '0.875rem 1.75rem', borderRadius: 100, fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem', boxShadow: `0 0 30px rgba(124,58,237,0.4)`, whiteSpace: 'nowrap' }}>Get Early Access</button>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  required
+                  style={{ flex: 1, minWidth: 220, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', padding: '0.875rem 1.25rem', borderRadius: 100, outline: 'none', fontSize: '0.95rem' }}
+                />
+                <button type="submit" style={{ background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: '#fff', border: 'none', padding: '0.875rem 1.75rem', borderRadius: 100, fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem', boxShadow: `0 0 30px rgba(124,58,237,0.4)`, whiteSpace: 'nowrap' }}>
+                  Get Early Access
+                </button>
               </form>
             ) : (
               <div style={{ background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 16, padding: '1rem 2rem', display: 'inline-block', color: '#4ade80', fontWeight: 700 }}>
@@ -347,7 +394,7 @@ export default function Home() {
             <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>WAN Studio</span>
           </div>
           <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.8rem' }}>
-            Powered by Wan AI (Alibaba Tongyi Lab) · Open-source · VBench #1
+            Powered by <a href="https://wanai.alibaba.com" target="_blank" rel="noopener noreferrer" style={{ color: PURPLE_LIGHT, textDecoration: 'none' }}>Wan AI</a> (Alibaba Tongyi Lab) · Open-source · VBench #1
           </div>
           <div style={{ display: 'flex', gap: '1.5rem', color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>
             {['Privacy', 'Terms', 'API', 'GitHub'].map(link => (
