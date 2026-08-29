@@ -81,6 +81,35 @@ export default function Studio() {
   const [activeJob, setActiveJob] = useState<string | null>(null)
   const [credits, setCredits] = useState(20)
   const [comfyUrl, setComfyUrl] = useState('http://127.0.0.1:8188')
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+
+  const isI2V = model === 'i2v-14b' || model === 'i2v-480p'
+
+  const handleModelChange = useCallback((m: Model) => {
+    setModel(m)
+    if (m !== 'i2v-14b' && m !== 'i2v-480p') {
+      setImageFile(null)
+      setImagePreview(null)
+    }
+  }, [])
+
+  const handleImageDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const file = e.dataTransfer.files[0]
+    if (file && file.type.startsWith('image/')) {
+      setImageFile(file)
+      setImagePreview(URL.createObjectURL(file))
+    }
+  }, [])
+
+  const handleImagePick = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      setImageFile(file)
+      setImagePreview(URL.createObjectURL(file))
+    }
+  }, [])
 
   const toggleStyle = useCallback((style: StyleTag) => {
     setSelectedStyles(prev =>
@@ -108,7 +137,6 @@ export default function Studio() {
     setCredits(c => c - 1)
 
     if (model === 'comfy') {
-      // Real ComfyUI generation
       const resMap: Record<Resolution, [number, number]> = { '480p': [832, 480], '720p': [1280, 720], '1080p': [1920, 1080] }
       const [w, h] = resMap[resolution]
       const fps = 16
@@ -152,7 +180,6 @@ export default function Studio() {
         setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'failed', error: err.message } : j))
       }
     } else {
-      // Demo generation with sample video
       const videoUrl = SAMPLE_VIDEOS[idx % SAMPLE_VIDEOS.length]
       const totalMs = model === 't2v-1.3b' ? 8000 : model === 'i2v-480p' ? 10000 : 22000
       const startTime = Date.now()
@@ -178,7 +205,6 @@ export default function Studio() {
 
   return (
     <div style={{ fontFamily: '-apple-system,"Segoe UI",system-ui,sans-serif', background: BG, color: '#fff', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Header */}
       <header style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.07)', height: 56, display: 'flex', alignItems: 'center', padding: '0 1.25rem', flexShrink: 0, gap: '1rem' }}>
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none', color: 'inherit' }}>
           <div style={{ width: 30, height: 30, borderRadius: 8, background: `linear-gradient(135deg, ${PURPLE}, ${PINK})`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.9rem' }}>🎬</div>
@@ -196,9 +222,7 @@ export default function Studio() {
       </header>
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', height: 'calc(100vh - 56px)' }}>
-        {/* Left sidebar — settings */}
         <aside style={{ width: 320, flexShrink: 0, borderRight: '1px solid rgba(255,255,255,0.07)', background: BG2, overflowY: 'auto', padding: '1.25rem' }}>
-          {/* Prompt */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>PROMPT</label>
             <textarea
@@ -217,7 +241,6 @@ export default function Studio() {
             </div>
           </div>
 
-          {/* Style tags */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>STYLE</label>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -229,12 +252,41 @@ export default function Studio() {
             </div>
           </div>
 
-          {/* Model */}
+          {isI2V && (
+            <div style={{ marginBottom: '1.5rem' }}>
+              <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>SOURCE IMAGE</label>
+              <div
+                onDragOver={e => e.preventDefault()}
+                onDrop={handleImageDrop}
+                style={{ borderRadius: 12, border: `2px dashed ${imagePreview ? PINK : 'rgba(255,255,255,0.15)'}`, background: imagePreview ? '#000' : 'rgba(255,255,255,0.03)', overflow: 'hidden', cursor: 'pointer', position: 'relative', minHeight: 140 }}
+                onClick={() => document.getElementById('img-pick')?.click()}
+              >
+                {imagePreview ? (
+                  <>
+                    <img src={imagePreview} alt="source" style={{ width: '100%', display: 'block', maxHeight: 200, objectFit: 'cover' }} />
+                    <button
+                      onClick={e => { e.stopPropagation(); setImageFile(null); setImagePreview(null) }}
+                      style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.7)', border: 'none', color: '#fff', borderRadius: 100, width: 24, height: 24, cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      ✕
+                    </button>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '2rem 1rem', gap: '0.5rem' }}>
+                    <div style={{ fontSize: '1.8rem' }}>🖼️</div>
+                    <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.4)', textAlign: 'center' }}>Drop an image or click to upload</div>
+                    <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.2)' }}>JPG, PNG, WebP</div>
+                  </div>
+                )}
+                <input id="img-pick" type="file" accept="image/*" onChange={handleImagePick} style={{ display: 'none' }} />
+              </div>
+            </div>
+          )}
+
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>MODEL</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
               {MODEL_OPTIONS.map(opt => (
-                <button key={opt.id} onClick={() => setModel(opt.id)} style={{ background: model === opt.id ? `rgba(124,58,237,0.15)` : 'rgba(255,255,255,0.04)', border: `1px solid ${model === opt.id ? opt.color : 'rgba(255,255,255,0.08)'}`, color: '#fff', padding: '0.65rem 0.875rem', borderRadius: 10, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button key={opt.id} onClick={() => handleModelChange(opt.id)} style={{ background: model === opt.id ? `rgba(124,58,237,0.15)` : 'rgba(255,255,255,0.04)', border: `1px solid ${model === opt.id ? opt.color : 'rgba(255,255,255,0.08)'}`, color: '#fff', padding: '0.65rem 0.875rem', borderRadius: 10, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{opt.name}</div>
                     <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{opt.desc}</div>
@@ -245,7 +297,6 @@ export default function Studio() {
             </div>
           </div>
 
-          {/* Resolution & Aspect */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.5rem' }}>
             <div>
               <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.4rem' }}>RESOLUTION</label>
@@ -269,7 +320,6 @@ export default function Studio() {
             </div>
           </div>
 
-          {/* Duration */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.4rem' }}>DURATION</label>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
@@ -281,7 +331,6 @@ export default function Studio() {
             </div>
           </div>
 
-          {/* Negative prompt */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>NEGATIVE PROMPT</label>
             <textarea
@@ -293,7 +342,6 @@ export default function Studio() {
             />
           </div>
 
-          {/* ComfyUI server URL — shown only when ComfyUI model is selected */}
           {model === 'comfy' && (
             <div style={{ marginBottom: '1.5rem', background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.2)', borderRadius: 12, padding: '0.875rem' }}>
               <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10B981', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>COMFYUI SERVER URL</label>
@@ -312,15 +360,13 @@ export default function Studio() {
 
           <button
             onClick={handleGenerate}
-            disabled={!prompt.trim() || credits <= 0}
-            style={{ width: '100%', background: !prompt.trim() || credits <= 0 ? 'rgba(255,255,255,0.08)' : `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: !prompt.trim() || credits <= 0 ? 'rgba(255,255,255,0.3)' : '#fff', border: 'none', padding: '0.875rem', borderRadius: 12, fontWeight: 700, cursor: !prompt.trim() || credits <= 0 ? 'not-allowed' : 'pointer', fontSize: '0.95rem', boxShadow: prompt.trim() && credits > 0 ? `0 0 30px rgba(124,58,237,0.35)` : 'none' }}>
-            {credits <= 0 ? 'No credits left — Upgrade' : '✨ Generate Video (1 credit)'}
+            disabled={!prompt.trim() || credits <= 0 || (isI2V && !imageFile)}
+            style={{ width: '100%', background: (!prompt.trim() || credits <= 0 || (isI2V && !imageFile)) ? 'rgba(255,255,255,0.08)' : `linear-gradient(135deg, ${PURPLE}, ${PINK})`, color: (!prompt.trim() || credits <= 0 || (isI2V && !imageFile)) ? 'rgba(255,255,255,0.3)' : '#fff', border: 'none', padding: '0.875rem', borderRadius: 12, fontWeight: 700, cursor: (!prompt.trim() || credits <= 0 || (isI2V && !imageFile)) ? 'not-allowed' : 'pointer', fontSize: '0.95rem', boxShadow: (prompt.trim() && credits > 0 && !(isI2V && !imageFile)) ? `0 0 30px rgba(124,58,237,0.35)` : 'none' }}>
+            {credits <= 0 ? 'No credits left — Upgrade' : isI2V && !imageFile ? '📷 Upload an image first' : '✨ Generate Video (1 credit)'}
           </button>
         </aside>
 
-        {/* Main canvas */}
         <main style={{ flex: 1, overflowY: 'auto', padding: '1.5rem' }}>
-          {/* Active job preview */}
           {activeJobObj && (
             <div style={{ marginBottom: '1.5rem' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>CURRENT GENERATION</div>
@@ -374,7 +420,6 @@ export default function Studio() {
             </div>
           )}
 
-          {/* Gallery */}
           {doneJobs.length > 0 && (
             <div>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>YOUR GALLERY ({doneJobs.length})</div>
@@ -411,7 +456,6 @@ export default function Studio() {
             </div>
           )}
 
-          {/* Empty state */}
           {jobs.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: 400, textAlign: 'center', padding: '2rem' }}>
               <div style={{ width: 80, height: 80, borderRadius: 20, background: `linear-gradient(135deg, rgba(124,58,237,0.2), rgba(236,72,153,0.15))`, border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.5rem', marginBottom: '1.5rem' }}>🎬</div>
@@ -430,7 +474,6 @@ export default function Studio() {
           )}
         </main>
 
-        {/* Right sidebar — queue */}
         {jobs.length > 0 && (
           <aside style={{ width: 240, flexShrink: 0, borderLeft: '1px solid rgba(255,255,255,0.07)', background: BG2, overflowY: 'auto', padding: '1rem' }}>
             <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>QUEUE ({jobs.length})</div>
