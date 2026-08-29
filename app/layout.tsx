@@ -2,12 +2,12 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'LibConnect — The Liberian Super-App',
-  description: 'Send money home instantly. Shop authentic Liberian goods. Invest in Liberia. Connect with 1.2 million Liberians worldwide.',
-  keywords: ['Liberia', 'Liberian diaspora', 'remittance Africa', 'send money Liberia', 'invest Liberia'],
+  title: 'WAN Studio — AI Video Generation',
+  description: 'Create cinematic AI videos in seconds with Wan AI, the open-source model that outperforms Sora. Text-to-video and image-to-video generation powered by Alibaba Tongyi Lab.',
+  keywords: ['AI video', 'Wan AI', 'text to video', 'AI video generator', 'Wan 2.1'],
   openGraph: {
-    title: 'LibConnect — The Liberian Super-App',
-    description: 'The super-app connecting 1.2 million Liberians worldwide.',
+    title: 'WAN Studio — AI Video Generation',
+    description: 'Create cinematic AI videos with Wan AI — the model that beat Sora.',
     type: 'website',
   },
 }
