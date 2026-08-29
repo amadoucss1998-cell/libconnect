@@ -10,7 +10,7 @@ const CYAN = '#06B6D4'
 const BG = '#050510'
 const BG2 = '#0a0a1a'
 
-type Model = 't2v-14b' | 't2v-1.3b' | 'i2v-14b' | 'i2v-480p'
+type Model = 't2v-14b' | 't2v-1.3b' | 'i2v-14b' | 'i2v-480p' | 'comfy'
 type Resolution = '480p' | '720p' | '1080p'
 type Aspect = '16:9' | '9:16' | '1:1' | '4:3'
 type Duration = '3' | '5' | '10' | '15'
@@ -34,6 +34,7 @@ const MODEL_OPTIONS: Array<{ id: Model; name: string; label: string; desc: strin
   { id: 't2v-1.3b', name: 'Wan 2.1 T2V 1.3B', label: 'Fastest', desc: '1.3B params, 480p', color: CYAN },
   { id: 'i2v-14b', name: 'Wan 2.1 I2V 14B', label: 'Image-to-Video', desc: '14B params, photo animation', color: PINK },
   { id: 'i2v-480p', name: 'Wan 2.6 Distilled', label: 'Latest', desc: '600M params, ultra-fast', color: '#F59E0B' },
+  { id: 'comfy', name: 'ComfyUI (Local)', label: 'Self-hosted', desc: 'Your ComfyUI server · Wan2.1 workflow', color: '#10B981' },
 ]
 
 const GRADIENTS = [
@@ -45,6 +46,7 @@ const GRADIENTS = [
   'linear-gradient(135deg, #002020, #006060)',
 ]
 
+// Royalty-free sample videos used as demo output while full GPU pipeline is being set up
 const SAMPLE_VIDEOS = [
   'https://r2.vibevideo.app/viewmax/creations/2026-08-29/video/f2b8bec0-0521-4d20-9158-08f208bc474b.mp4',
   'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
@@ -78,6 +80,7 @@ export default function Studio() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [activeJob, setActiveJob] = useState<string | null>(null)
   const [credits, setCredits] = useState(20)
+  const [comfyUrl, setComfyUrl] = useState('http://127.0.0.1:8188')
 
   const toggleStyle = useCallback((style: StyleTag) => {
     setSelectedStyles(prev =>
@@ -85,11 +88,10 @@ export default function Studio() {
     )
   }, [])
 
-  const handleGenerate = useCallback(() => {
+  const handleGenerate = useCallback(async () => {
     if (!prompt.trim() || credits <= 0) return
     const idx = ++jobCounter
     const id = `job-${idx}`
-    const videoUrl = SAMPLE_VIDEOS[idx % SAMPLE_VIDEOS.length]
     const newJob: Job = {
       id,
       prompt: prompt.trim(),
@@ -105,22 +107,70 @@ export default function Studio() {
     setActiveJob(id)
     setCredits(c => c - 1)
 
-    const totalMs = model === 't2v-1.3b' ? 8000 : model === 'i2v-480p' ? 10000 : 22000
-    const startTime = Date.now()
-    const tick = setInterval(() => {
-      const elapsed = Date.now() - startTime
-      const progress = Math.min((elapsed / totalMs) * 100, 99)
-      setJobs(prev => prev.map(j =>
-        j.id === id
-          ? { ...j, status: 'generating', progress: Math.floor(progress), elapsed: Math.floor(elapsed / 1000) }
-          : j
-      ))
-      if (elapsed >= totalMs) {
-        clearInterval(tick)
-        setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'done', progress: 100, videoUrl } : j))
+    if (model === 'comfy') {
+      // Real ComfyUI generation
+      const resMap: Record<Resolution, [number, number]> = { '480p': [832, 480], '720p': [1280, 720], '1080p': [1920, 1080] }
+      const [w, h] = resMap[resolution]
+      const fps = 16
+      const frames = Math.min(Number(duration) * fps, 81)
+
+      setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'generating', progress: 5 } : j))
+
+      try {
+        const queueRes = await fetch('/api/comfy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ comfyUrl, action: 'queue', prompt: prompt.trim(), negativePrompt, width: w, height: h, frames }),
+        })
+        if (!queueRes.ok) throw new Error(await queueRes.text())
+        const { prompt_id: promptId } = await queueRes.json()
+
+        const startTime = Date.now()
+        const poll = setInterval(async () => {
+          const elapsed = Math.floor((Date.now() - startTime) / 1000)
+          const estMs = 120000
+          const progress = Math.min(5 + Math.floor(((Date.now() - startTime) / estMs) * 90), 95)
+          setJobs(prev => prev.map(j => j.id === id ? { ...j, progress, elapsed } : j))
+
+          try {
+            const statusRes = await fetch('/api/comfy', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ comfyUrl, action: 'status', promptId }),
+            })
+            const { status, videoUrl } = await statusRes.json()
+            if (status === 'done' && videoUrl) {
+              clearInterval(poll)
+              setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'done', progress: 100, videoUrl, elapsed } : j))
+            } else if (status === 'failed') {
+              clearInterval(poll)
+              setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'failed', elapsed } : j))
+            }
+          } catch { /* keep polling */ }
+        }, 3000)
+      } catch (err: any) {
+        setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'failed', error: err.message } : j))
       }
-    }, 300)
-  }, [prompt, model, resolution, duration, credits])
+    } else {
+      // Demo generation with sample video
+      const videoUrl = SAMPLE_VIDEOS[idx % SAMPLE_VIDEOS.length]
+      const totalMs = model === 't2v-1.3b' ? 8000 : model === 'i2v-480p' ? 10000 : 22000
+      const startTime = Date.now()
+      const tick = setInterval(() => {
+        const elapsed = Date.now() - startTime
+        const progress = Math.min((elapsed / totalMs) * 100, 99)
+        setJobs(prev => prev.map(j =>
+          j.id === id
+            ? { ...j, status: 'generating', progress: Math.floor(progress), elapsed: Math.floor(elapsed / 1000) }
+            : j
+        ))
+        if (elapsed >= totalMs) {
+          clearInterval(tick)
+          setJobs(prev => prev.map(j => j.id === id ? { ...j, status: 'done', progress: 100, videoUrl } : j))
+        }
+      }, 300)
+    }
+  }, [prompt, model, resolution, duration, credits, comfyUrl, negativePrompt])
 
   const selectedModel = MODEL_OPTIONS.find(m => m.id === model)!
   const doneJobs = jobs.filter(j => j.status === 'done')
@@ -146,8 +196,9 @@ export default function Studio() {
       </header>
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', height: 'calc(100vh - 56px)' }}>
-        {/* Left sidebar */}
+        {/* Left sidebar — settings */}
         <aside style={{ width: 320, flexShrink: 0, borderRight: '1px solid rgba(255,255,255,0.07)', background: BG2, overflowY: 'auto', padding: '1.25rem' }}>
+          {/* Prompt */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>PROMPT</label>
             <textarea
@@ -166,6 +217,7 @@ export default function Studio() {
             </div>
           </div>
 
+          {/* Style tags */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>STYLE</label>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -177,6 +229,7 @@ export default function Studio() {
             </div>
           </div>
 
+          {/* Model */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>MODEL</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -192,6 +245,7 @@ export default function Studio() {
             </div>
           </div>
 
+          {/* Resolution & Aspect */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.5rem' }}>
             <div>
               <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.4rem' }}>RESOLUTION</label>
@@ -215,6 +269,7 @@ export default function Studio() {
             </div>
           </div>
 
+          {/* Duration */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.4rem' }}>DURATION</label>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
@@ -226,6 +281,7 @@ export default function Studio() {
             </div>
           </div>
 
+          {/* Negative prompt */}
           <div style={{ marginBottom: '1.5rem' }}>
             <label style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>NEGATIVE PROMPT</label>
             <textarea
@@ -237,6 +293,23 @@ export default function Studio() {
             />
           </div>
 
+          {/* ComfyUI server URL — shown only when ComfyUI model is selected */}
+          {model === 'comfy' && (
+            <div style={{ marginBottom: '1.5rem', background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.2)', borderRadius: 12, padding: '0.875rem' }}>
+              <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10B981', letterSpacing: '0.08em', display: 'block', marginBottom: '0.5rem' }}>COMFYUI SERVER URL</label>
+              <input
+                type="text"
+                value={comfyUrl}
+                onChange={e => setComfyUrl(e.target.value)}
+                placeholder="http://127.0.0.1:8188"
+                style={{ width: '100%', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: 8, color: '#fff', padding: '0.55rem 0.75rem', fontSize: '0.82rem', outline: 'none', fontFamily: 'monospace', boxSizing: 'border-box' }}
+              />
+              <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.35)', marginTop: '0.5rem', lineHeight: 1.5 }}>
+                Requires ComfyUI with WanVideo nodes running locally. The Wan2.1 T2V 14B workflow will be queued automatically.
+              </div>
+            </div>
+          )}
+
           <button
             onClick={handleGenerate}
             disabled={!prompt.trim() || credits <= 0}
@@ -247,6 +320,7 @@ export default function Studio() {
 
         {/* Main canvas */}
         <main style={{ flex: 1, overflowY: 'auto', padding: '1.5rem' }}>
+          {/* Active job preview */}
           {activeJobObj && (
             <div style={{ marginBottom: '1.5rem' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>CURRENT GENERATION</div>
@@ -300,6 +374,7 @@ export default function Studio() {
             </div>
           )}
 
+          {/* Gallery */}
           {doneJobs.length > 0 && (
             <div>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>YOUR GALLERY ({doneJobs.length})</div>
@@ -336,6 +411,7 @@ export default function Studio() {
             </div>
           )}
 
+          {/* Empty state */}
           {jobs.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: 400, textAlign: 'center', padding: '2rem' }}>
               <div style={{ width: 80, height: 80, borderRadius: 20, background: `linear-gradient(135deg, rgba(124,58,237,0.2), rgba(236,72,153,0.15))`, border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.5rem', marginBottom: '1.5rem' }}>🎬</div>
@@ -354,6 +430,7 @@ export default function Studio() {
           )}
         </main>
 
+        {/* Right sidebar — queue */}
         {jobs.length > 0 && (
           <aside style={{ width: 240, flexShrink: 0, borderLeft: '1px solid rgba(255,255,255,0.07)', background: BG2, overflowY: 'auto', padding: '1rem' }}>
             <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: '0.75rem' }}>QUEUE ({jobs.length})</div>
