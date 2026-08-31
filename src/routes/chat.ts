@@ -7,7 +7,7 @@
  * retries, and the cursor means nothing is missed or duplicated.
  */
 
-import { Router } from 'express'
+import { Router } from '../http.ts'
 import crypto from 'node:crypto'
 import { all, one, run, batch } from '../db.ts'
 import { requireUser } from '../auth.ts'

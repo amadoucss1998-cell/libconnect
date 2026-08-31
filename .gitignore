@@ -11,3 +11,4 @@ service-account*.json
 local.db
 local.db-journal
 .env.local-test
+.vsim

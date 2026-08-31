@@ -1,6 +1,6 @@
 /** Trades, serviceman listings, reviews, favourites and the user's profile. */
 
-import { Router } from 'express'
+import { Router } from '../http.ts'
 import { all, one, run, batch } from '../db.ts'
 import { requireUser } from '../auth.ts'
 

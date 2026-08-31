@@ -10,7 +10,8 @@
  * nothing else refers to the bytes, only to `/api/photos/<id>`.
  */
 
-import { Router, raw } from 'express'
+import { raw } from 'express'
+import { Router } from '../http.ts'
 import crypto from 'node:crypto'
 import { one, run } from '../db.ts'
 import { requireUser } from '../auth.ts'
