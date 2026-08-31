@@ -6,28 +6,43 @@
  * with no account anywhere.
  */
 
-import { createClient, type Client, type InArgs } from '@libsql/client'
+import type { Client, InArgs } from '@libsql/client'
 
-let client: Client | null = null
+let clientPromise: Promise<Client> | null = null
 
-export function db(): Client {
-  if (client) return client
-
+/**
+ * Two different clients, chosen by URL.
+ *
+ * A remote Turso URL uses `@libsql/client/web`, which talks HTTP through
+ * `fetch` and has no native dependency. The default entry pulls in `libsql`,
+ * a native module with prebuilt `.node` binaries — on a serverless runtime
+ * that is a bundling and platform-mismatch hazard for no benefit, since
+ * nothing here needs an embedded database. The native path is loaded only
+ * for a local `file:` database, and only on a developer machine.
+ */
+async function createDbClient(): Promise<Client> {
   const url = process.env.TURSO_DATABASE_URL
+
   if (url) {
-    client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN })
-  } else if (process.env.VERCEL) {
+    const { createClient } = await import('@libsql/client/web')
+    return createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN })
+  }
+
+  if (process.env.VERCEL) {
     // A serverless filesystem is read-only and thrown away between requests.
     // Failing here beats writing jobs into a container that is about to die.
     throw new Error(
       'TURSO_DATABASE_URL is not set. Add it (and TURSO_AUTH_TOKEN) to the Vercel project environment variables.'
     )
-  } else {
-    // Local development. Vercel's filesystem is read-only apart from /tmp, so
-    // this path is only ever taken on a developer machine.
-    client = createClient({ url: 'file:local.db' })
   }
-  return client
+
+  const { createClient } = await import('@libsql/client')
+  return createClient({ url: 'file:local.db' })
+}
+
+export function db(): Promise<Client> {
+  clientPromise ??= createDbClient()
+  return clientPromise
 }
 
 export const isTurso = () => !!process.env.TURSO_DATABASE_URL
@@ -37,7 +52,7 @@ export const isTurso = () => !!process.env.TURSO_DATABASE_URL
    -------------------------------------------------------------------------- */
 
 export async function all<T = Record<string, unknown>>(sql: string, args: InArgs = []): Promise<T[]> {
-  const res = await db().execute({ sql, args })
+  const res = await (await db()).execute({ sql, args })
   return res.rows as unknown as T[]
 }
 
@@ -47,12 +62,12 @@ export async function one<T = Record<string, unknown>>(sql: string, args: InArgs
 }
 
 export async function run(sql: string, args: InArgs = []) {
-  return db().execute({ sql, args })
+  return (await db()).execute({ sql, args })
 }
 
 /** Several statements that must land together. */
 export async function batch(statements: { sql: string; args?: InArgs }[]) {
-  return db().batch(
+  return (await db()).batch(
     statements.map((s) => ({ sql: s.sql, args: s.args ?? [] })),
     'write'
   )
@@ -251,11 +266,18 @@ const ADDED_COLUMNS: { table: string; column: string; definition: string }[] = [
 ]
 
 async function addMissingColumns() {
-  for (const { table, column, definition } of ADDED_COLUMNS) {
+  // One read per table rather than one per column: on a cold start against a
+  // remote database, every round trip is on the user's first request.
+  const tables = [...new Set(ADDED_COLUMNS.map((c) => c.table))]
+  for (const table of tables) {
     const cols = await all<{ name: string }>(`pragma table_info(${table})`)
     if (!cols.length) continue // table not created yet; the CREATE covers it
-    if (cols.some((c) => c.name === column)) continue
-    await run(`alter table ${table} add column ${column} ${definition}`)
+    const present = new Set(cols.map((c) => c.name))
+
+    for (const { column, definition } of ADDED_COLUMNS.filter((c) => c.table === table)) {
+      if (present.has(column)) continue
+      await run(`alter table ${table} add column ${column} ${definition}`)
+    }
   }
 }
 
@@ -264,7 +286,9 @@ let migrated: Promise<void> | null = null
 /** Runs once per process; every request awaits the same promise. */
 export function migrate(): Promise<void> {
   migrated ??= (async () => {
-    for (const sql of SCHEMA) await run(sql)
+    // executeMultiple sends the whole schema as one script — one round trip
+    // on cold start instead of one per statement.
+    await (await db()).executeMultiple(SCHEMA.join(';\n') + ';')
     await addMissingColumns()
   })()
   return migrated
