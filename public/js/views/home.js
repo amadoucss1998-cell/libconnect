@@ -6,7 +6,7 @@
  */
 
 import { h, ic, haptic, sectionHeader, money, avatar, ratingRow } from '../ui.js'
-import { CATEGORIES } from '../data/seed.js'
+import { CATEGORIES } from '../data/catalog.js'
 import { api } from '../backend/index.js'
 import { state } from '../state.js'
 import { navigate } from '../router.js'

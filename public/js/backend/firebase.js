@@ -1,9 +1,12 @@
 /**
- * Firebase backend — Google auth, Firestore realtime data, Storage photos.
+ * Firebase backend — Google auth, Firestore, Cloud Storage.
  *
- * The SDK is loaded from gstatic on demand so the app shell paints before any
- * of it downloads. Pin the version: an unpinned URL is a silent 404 waiting
- * to happen. Bump SDK_VERSION deliberately.
+ * The SDK loads from gstatic on demand so the shell paints first. Pin the
+ * version: an unpinned URL is a silent 404 waiting to happen.
+ *
+ * A serviceman's provider document is keyed by their uid. That is what lets
+ * a customer and a serviceman share a chat thread, and what makes a quote
+ * traceable to a real account.
  */
 
 import { compressImage } from '../lib/image.js'
@@ -12,14 +15,13 @@ const SDK_VERSION = '10.14.1'
 const cdn = (m) => `https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-${m}.js`
 
 let sdk = null
-let app = null
 let fb = null // { auth, db, storage }
 
 /* --------------------------------------------------------------------------
    Bootstrap
    -------------------------------------------------------------------------- */
 
-export async function init(config) {
+export async function init(config, emulators = null) {
   const [appMod, authMod, storeMod, storageMod] = await Promise.all([
     import(cdn('app')),
     import(cdn('auth')),
@@ -28,19 +30,22 @@ export async function init(config) {
   ])
   sdk = { ...appMod, ...authMod, ...storeMod, ...storageMod }
 
-  app = sdk.initializeApp(config)
-  fb = {
-    auth: sdk.getAuth(app),
-    db: sdk.getFirestore(app),
-    storage: sdk.getStorage(app),
-  }
+  const app = sdk.initializeApp(config)
+  fb = { auth: sdk.getAuth(app), db: sdk.getFirestore(app), storage: sdk.getStorage(app) }
 
-  // Keep working through the outages and dead spots that come with the territory.
-  try {
-    await sdk.enableIndexedDbPersistence(fb.db)
-  } catch (err) {
-    // Fails on multi-tab or unsupported browsers; the app is fine without it.
-    console.info('[firebase] offline persistence unavailable:', err?.code || err)
+  if (emulators) {
+    // Local development against `npm run emulators`. Never set in production.
+    sdk.connectAuthEmulator(fb.auth, `http://${emulators.host}:${emulators.auth}`, { disableWarnings: true })
+    sdk.connectFirestoreEmulator(fb.db, emulators.host, emulators.firestore)
+    sdk.connectStorageEmulator(fb.storage, emulators.host, emulators.storage)
+    console.info('[firebase] using local emulators')
+  } else {
+    // Keep working through the outages and dead spots that come with the territory.
+    try {
+      await sdk.enableIndexedDbPersistence(fb.db)
+    } catch (err) {
+      console.info('[firebase] offline persistence unavailable:', err?.code || err)
+    }
   }
 
   await sdk.setPersistence(fb.auth, sdk.browserLocalPersistence).catch(() => {})
@@ -51,6 +56,18 @@ const col = (...path) => sdk.collection(fb.db, ...path)
 const docRef = (...path) => sdk.doc(fb.db, ...path)
 const withId = (snap) => ({ id: snap.id, ...snap.data() })
 const millis = (v) => (v?.toMillis ? v.toMillis() : typeof v === 'number' ? v : Date.now())
+
+function requireUid() {
+  const uid = fb.auth.currentUser?.uid
+  if (!uid) throw new Error('Please sign in first')
+  return uid
+}
+
+/** Average from the running total, so a provider with no reviews reads 0. */
+function withRating(p) {
+  const count = p.reviewCount || 0
+  return { ...p, rating: count ? (p.ratingSum || 0) / count : 0, reviewCount: count }
+}
 
 /* --------------------------------------------------------------------------
    Auth
@@ -78,10 +95,10 @@ export const auth = {
       const cred = await sdk.signInWithPopup(fb.auth, provider)
       return shapeUser(cred.user)
     } catch (err) {
-      // In-app browsers and locked-down mobile Safari block popups — redirect instead.
+      // In-app browsers and locked-down mobile Safari block popups.
       if (
         err?.code === 'auth/popup-blocked' ||
-        err?.code === 'auth/popup-closed-by-user' ||
+        err?.code === 'auth/cancelled-popup-request' ||
         err?.code === 'auth/operation-not-supported-in-this-environment'
       ) {
         await sdk.signInWithRedirect(fb.auth, provider)
@@ -91,15 +108,12 @@ export const auth = {
     }
   },
 
-  async signInAsGuest() {
-    const cred = await sdk.signInAnonymously(fb.auth)
-    return shapeUser(cred.user)
-  },
-
   signOut: () => sdk.signOut(fb.auth),
+
+  /** Fresh ID token, for calling the app's own authenticated endpoints. */
+  idToken: () => fb.auth.currentUser?.getIdToken() ?? Promise.resolve(null),
 }
 
-/** Creates the user's profile document the first time they sign in. */
 async function ensureUserDoc(u) {
   const ref = docRef('users', u.uid)
   const snap = await sdk.getDoc(ref)
@@ -111,6 +125,7 @@ async function ensureUserDoc(u) {
     phone: '',
     area: '',
     role: 'customer',
+    favorites: [],
     createdAt: sdk.serverTimestamp(),
   })
 }
@@ -126,18 +141,18 @@ export const catalogue = {
   },
 
   /**
-   * Firestore cannot express every filter this screen offers (text search,
-   * "verified", multi-field sorts) without an index per combination, so the
-   * category/area narrowing happens server-side and the rest in memory.
+   * Firestore cannot express text search or "verified" without an index per
+   * combination, so trade and area narrow server-side and the rest is done
+   * in memory over the returned page.
    */
   async providers(filters = {}) {
     const { category, area, availableNow, verifiedOnly, maxRateLRD, query: text, sort } = filters
-    const clauses = []
+    const clauses = [sdk.where('listed', '==', true)]
     if (category) clauses.push(sdk.where('categories', 'array-contains', category))
     if (area) clauses.push(sdk.where('area', '==', area))
 
     const snap = await sdk.getDocs(sdk.query(col('providers'), ...clauses, sdk.limit(200)))
-    let list = snap.docs.map(withId)
+    let list = snap.docs.map(withId).map(withRating)
 
     if (availableNow) list = list.filter((p) => p.availableNow)
     if (verifiedOnly) list = list.filter((p) => p.verification?.id && p.verification?.skills)
@@ -153,22 +168,100 @@ export const catalogue = {
       rating: (a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount,
       priceLow: (a, b) => a.hourlyRateLRD - b.hourlyRateLRD,
       priceHigh: (a, b) => b.hourlyRateLRD - a.hourlyRateLRD,
-      fastest: (a, b) => a.responseMins - b.responseMins,
-      jobs: (a, b) => b.jobsDone - a.jobsDone,
+      fastest: (a, b) => (a.responseMins || 999) - (b.responseMins || 999),
+      jobs: (a, b) => (b.jobsDone || 0) - (a.jobsDone || 0),
     }
     return list.sort(sorters[sort] || sorters.rating)
   },
 
   async provider(id) {
     const snap = await sdk.getDoc(docRef('providers', id))
-    return snap.exists() ? withId(snap) : null
+    return snap.exists() ? withRating(withId(snap)) : null
+  },
+}
+
+/* --------------------------------------------------------------------------
+   Becoming a serviceman
+   -------------------------------------------------------------------------- */
+
+export const providers = {
+  /** The signed-in user's own provider listing, if they have one. */
+  async mine() {
+    const uid = fb.auth.currentUser?.uid
+    if (!uid) return null
+    const snap = await sdk.getDoc(docRef('providers', uid))
+    return snap.exists() ? withRating(withId(snap)) : null
   },
 
-  async reviews(providerId) {
-    const snap = await sdk.getDocs(
-      sdk.query(col('reviews'), sdk.where('providerId', '==', providerId), sdk.limit(50))
+  subscribeMine(cb) {
+    const uid = fb.auth.currentUser?.uid
+    if (!uid) {
+      cb(null)
+      return () => {}
+    }
+    return sdk.onSnapshot(docRef('providers', uid), (snap) =>
+      cb(snap.exists() ? withRating(withId(snap)) : null)
     )
-    return snap.docs.map(withId).sort((a, b) => (a.date < b.date ? 1 : -1))
+  },
+
+  /**
+   * Creates or updates the listing. Rating, jobs done and verification are
+   * never written here — the rules reject them, because a serviceman must not
+   * be able to award themselves a badge or a five-star average.
+   */
+  async save(details) {
+    const uid = requireUid()
+    const ref = docRef('providers', uid)
+    const snap = await sdk.getDoc(ref)
+
+    const fields = {
+      name: details.name,
+      headline: details.headline,
+      bio: details.bio || '',
+      categories: details.categories || [],
+      skills: details.skills || [],
+      languages: details.languages || [],
+      payments: details.payments || [],
+      area: details.area,
+      county: details.county || 'Montserrado',
+      hourlyRateLRD: Number(details.hourlyRateLRD) || 0,
+      yearsExperience: Number(details.yearsExperience) || 0,
+      phone: details.phone || '',
+      photoURL: details.photoURL || fb.auth.currentUser?.photoURL || null,
+      availableNow: details.availableNow ?? true,
+      responseMins: details.responseMins ?? 30,
+      portfolio: details.portfolio || [],
+      listed: true,
+      updatedAt: sdk.serverTimestamp(),
+    }
+
+    if (snap.exists()) {
+      await sdk.updateDoc(ref, fields)
+    } else {
+      await sdk.setDoc(ref, {
+        ...fields,
+        // Everything a new serviceman starts with. Untouched afterwards by
+        // anyone but the server.
+        ratingSum: 0,
+        reviewCount: 0,
+        jobsDone: 0,
+        verification: { id: false, skills: false, background: false },
+        createdAt: sdk.serverTimestamp(),
+      })
+    }
+    await sdk.setDoc(docRef('users', uid), { role: 'provider' }, { merge: true })
+    return this.mine()
+  },
+
+  async setAvailability(availableNow) {
+    const uid = requireUid()
+    await sdk.updateDoc(docRef('providers', uid), { availableNow })
+  },
+
+  /** Take the listing down without deleting the history behind it. */
+  async unlist() {
+    const uid = requireUid()
+    await sdk.updateDoc(docRef('providers', uid), { listed: false, availableNow: false })
   },
 }
 
@@ -176,18 +269,13 @@ export const catalogue = {
    Jobs
    -------------------------------------------------------------------------- */
 
-function requireUid() {
-  const uid = fb.auth.currentUser?.uid
-  if (!uid) throw new Error('Please sign in first')
-  return uid
-}
-
 export const jobs = {
   async create(job) {
     const uid = requireUid()
     const ref = await sdk.addDoc(col('jobs'), {
       ...job,
       customerId: uid,
+      customerName: fb.auth.currentUser?.displayName || 'Customer',
       status: 'open',
       createdAt: sdk.serverTimestamp(),
       updatedAt: sdk.serverTimestamp(),
@@ -212,6 +300,24 @@ export const jobs = {
       (snap) => cb(snap.docs.map((d) => ({ ...withId(d), createdAt: millis(d.data().createdAt) }))),
       (err) => {
         console.error('[firebase] jobs subscription', err)
+        cb([])
+      }
+    )
+  },
+
+  /** The serviceman's feed: open jobs in the trades they registered for. */
+  subscribeOpen({ categories = [], area = null } = {}, cb) {
+    const trades = categories.slice(0, 10) // Firestore `in` caps at 10 values
+    const clauses = [sdk.where('status', '==', 'open')]
+    if (trades.length) clauses.push(sdk.where('categoryId', 'in', trades))
+    if (area) clauses.push(sdk.where('area', '==', area))
+
+    const q = sdk.query(col('jobs'), ...clauses, sdk.orderBy('createdAt', 'desc'), sdk.limit(50))
+    return sdk.onSnapshot(
+      q,
+      (snap) => cb(snap.docs.map((d) => ({ ...withId(d), createdAt: millis(d.data().createdAt) }))),
+      (err) => {
+        console.error('[firebase] open jobs subscription', err)
         cb([])
       }
     )
@@ -242,6 +348,28 @@ export const jobs = {
     )
   },
 
+  /** A serviceman quotes a job. One quote each — the doc id is their uid. */
+  async sendQuote(jobId, { amountLRD, etaMins, message }) {
+    const uid = requireUid()
+    const me = await providers.mine()
+    if (!me) throw new Error('Register as a serviceman before quoting')
+    await sdk.setDoc(docRef('jobs', jobId, 'quotes', uid), {
+      providerId: uid,
+      providerName: me.name,
+      amountLRD: Number(amountLRD),
+      etaMins: Number(etaMins) || 60,
+      message: message || '',
+      createdAt: sdk.serverTimestamp(),
+    })
+  },
+
+  async myQuote(jobId) {
+    const uid = fb.auth.currentUser?.uid
+    if (!uid) return null
+    const snap = await sdk.getDoc(docRef('jobs', jobId, 'quotes', uid))
+    return snap.exists() ? withId(snap) : null
+  },
+
   async acceptQuote(jobId, quoteId) {
     const snap = await sdk.getDoc(docRef('jobs', jobId, 'quotes', quoteId))
     if (!snap.exists()) return null
@@ -249,6 +377,7 @@ export const jobs = {
     await this.update(jobId, {
       status: 'assigned',
       providerId: quote.providerId,
+      providerName: quote.providerName,
       agreedLRD: quote.amountLRD,
     })
     return quote
@@ -256,7 +385,7 @@ export const jobs = {
 }
 
 /* --------------------------------------------------------------------------
-   Messaging — realtime via onSnapshot
+   Messaging
    -------------------------------------------------------------------------- */
 
 export const chat = {
@@ -282,7 +411,7 @@ export const chat = {
     )
   },
 
-  /** One thread per (customer, provider, job) triple; id is deterministic. */
+  /** One thread per (customer, provider, job); the id is deterministic. */
   async ensureThread(providerId, { jobId = null, jobTitle = null } = {}) {
     const uid = requireUid()
     const id = `${uid}__${providerId}${jobId ? '__' + jobId : ''}`
@@ -296,7 +425,6 @@ export const chat = {
         jobId,
         jobTitle,
         lastMessage: '',
-        unread: 0,
         createdAt: sdk.serverTimestamp(),
         updatedAt: sdk.serverTimestamp(),
       })
@@ -318,8 +446,7 @@ export const chat = {
           snap.docs.map((d) => ({
             ...withId(d),
             createdAt: millis(d.data().createdAt),
-            // A message written locally shows immediately, greyed, until the
-            // server timestamp lands — the standard optimistic-send pattern.
+            // Shows immediately, greyed, until the server timestamp lands.
             pending: d.metadata.hasPendingWrites,
           }))
         ),
@@ -344,13 +471,13 @@ export const chat = {
     })
   },
 
-  async markRead(threadId) {
-    await sdk.updateDoc(docRef('threads', threadId), { unread: 0 }).catch(() => {})
+  async markRead() {
+    /* Read receipts are not tracked yet; the call site stays stable. */
   },
 }
 
 /* --------------------------------------------------------------------------
-   Photos — compressed client-side, then uploaded to Storage
+   Photos
    -------------------------------------------------------------------------- */
 
 export const photos = {
@@ -362,14 +489,53 @@ export const photos = {
 
     const task = sdk.uploadBytesResumable(ref, blob, { contentType: 'image/jpeg' })
     await new Promise((resolve, reject) => {
-      task.on(
-        'state_changed',
-        (snap) => onProgress?.(snap.bytesTransferred / snap.totalBytes),
-        reject,
-        resolve
-      )
+      task.on('state_changed', (s) => onProgress?.(s.bytesTransferred / s.totalBytes), reject, resolve)
     })
     return sdk.getDownloadURL(ref)
+  },
+}
+
+/* --------------------------------------------------------------------------
+   Reviews
+   -------------------------------------------------------------------------- */
+
+export const reviews = {
+  async forProvider(providerId) {
+    const snap = await sdk.getDocs(
+      sdk.query(
+        col('reviews'),
+        sdk.where('providerId', '==', providerId),
+        sdk.orderBy('createdAt', 'desc'),
+        sdk.limit(50)
+      )
+    )
+    return snap.docs.map((d) => ({ ...withId(d), createdAt: millis(d.data().createdAt) }))
+  },
+
+  /**
+   * Written when a customer closes a job. The provider's running total moves
+   * with it so browse can sort without reading every review.
+   *
+   * The increment is done from the client because this project has no Cloud
+   * Functions; move it to one before the app has adversarial users.
+   */
+  async create(job, { rating, text }) {
+    const uid = requireUid()
+    await sdk.setDoc(docRef('reviews', `${job.id}__${uid}`), {
+      jobId: job.id,
+      providerId: job.providerId,
+      authorId: uid,
+      author: fb.auth.currentUser?.displayName || 'Customer',
+      rating: Number(rating),
+      text: text || '',
+      categoryId: job.categoryId,
+      createdAt: sdk.serverTimestamp(),
+    })
+    await sdk.updateDoc(docRef('providers', job.providerId), {
+      ratingSum: sdk.increment(Number(rating)),
+      reviewCount: sdk.increment(1),
+      jobsDone: sdk.increment(1),
+    })
   },
 }
 
@@ -415,8 +581,7 @@ export const favorites = {
     const uid = requireUid()
     const ref = docRef('users', uid)
     const snap = await sdk.getDoc(ref)
-    const list = snap.data()?.favorites || []
-    const has = list.includes(providerId)
+    const has = (snap.data()?.favorites || []).includes(providerId)
     await sdk.updateDoc(ref, {
       favorites: has ? sdk.arrayRemove(providerId) : sdk.arrayUnion(providerId),
     })
@@ -424,9 +589,6 @@ export const favorites = {
   },
 
   async list() {
-    const p = await profile.get()
-    return p?.favorites || []
+    return (await profile.get())?.favorites || []
   },
 }
-
-export const mode = 'firebase'

@@ -1,40 +1,34 @@
 /**
- * Picks a backend at boot.
+ * Backend bootstrap — Firebase, or nothing.
  *
- * Firebase when the server hands us a web config; otherwise the local demo
- * adapter, so a fresh clone is runnable before anyone has created a project.
- * Views only ever talk to `api` and never know which one they got.
+ * There is no local fallback: an app that quietly runs on device storage
+ * looks fine in testing and loses every customer's job the moment they open
+ * it on another phone. If Firebase is not configured, boot fails loudly and
+ * main.js shows the setup screen.
  */
 
 export const api = {
-  mode: 'loading',
-  /** Set when Firebase was configured but failed to start. */
-  fallbackReason: null,
+  ready: false,
   auth: null,
   catalogue: null,
+  providers: null,
   jobs: null,
   chat: null,
   photos: null,
   profile: null,
   favorites: null,
-  resetDemo: null,
+  reviews: null,
 }
 
-function adopt(impl, mode, fallbackReason = null) {
-  Object.assign(api, {
-    mode,
-    fallbackReason,
-    auth: impl.auth,
-    catalogue: impl.catalogue,
-    jobs: impl.jobs,
-    chat: impl.chat,
-    photos: impl.photos,
-    profile: impl.profile,
-    favorites: impl.favorites,
-    resetDemo: impl.resetDemo || null,
-  })
-  return api
+export class NotConfiguredError extends Error {
+  constructor(missing) {
+    super('Firebase is not configured')
+    this.name = 'NotConfiguredError'
+    this.missing = missing
+  }
 }
+
+const REQUIRED = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId']
 
 export async function initBackend() {
   let config = {}
@@ -42,7 +36,7 @@ export async function initBackend() {
     const res = await fetch('/api/config', { headers: { accept: 'application/json' } })
     if (res.ok) config = await res.json()
   } catch (err) {
-    console.info('[backend] config unavailable, using demo mode', err)
+    throw new NotConfiguredError(['could not reach /api/config'])
   }
 
   if (config.fxRate) {
@@ -50,18 +44,24 @@ export async function initBackend() {
     FX.rate = config.fxRate
   }
 
-  if (config.firebase?.apiKey && config.firebase?.projectId) {
-    try {
-      const impl = await import('./firebase.js')
-      await impl.init(config.firebase)
-      return adopt(impl, 'firebase')
-    } catch (err) {
-      console.error('[backend] Firebase failed to start, falling back to demo', err)
-      const impl = await import('./demo.js')
-      return adopt(impl, 'demo', err?.message || 'Firebase unavailable')
-    }
-  }
+  const fb = config.firebase || {}
+  const missing = REQUIRED.filter((k) => !fb[k])
+  if (missing.length) throw new NotConfiguredError(missing)
 
-  const impl = await import('./demo.js')
-  return adopt(impl, 'demo', config.firebase ? 'Firebase config incomplete' : null)
+  const impl = await import('./firebase.js')
+  await impl.init(fb, config.emulators)
+
+  Object.assign(api, {
+    ready: true,
+    auth: impl.auth,
+    catalogue: impl.catalogue,
+    providers: impl.providers,
+    jobs: impl.jobs,
+    chat: impl.chat,
+    photos: impl.photos,
+    profile: impl.profile,
+    favorites: impl.favorites,
+    reviews: impl.reviews,
+  })
+  return api
 }

@@ -10,7 +10,7 @@ import {
   h, ic, haptic, toast, avatar, sheet, field, navRow, switchRow, optionRow,
   confirmSheet, money, FX,
 } from '../ui.js'
-import { AREAS } from '../data/seed.js'
+import { AREAS } from '../data/catalog.js'
 import { api } from '../backend/index.js'
 import { state, setPref, setState, applyTheme } from '../state.js'
 import { navigate } from '../router.js'
@@ -110,27 +110,66 @@ export default async function profileView() {
     )
   )
 
-  /* --- Work with us ------------------------------------------------------ */
+  /* --- Serviceman ---------------------------------------------------------- */
+  const listing = await api.providers.mine().catch(() => null)
+
   const provider = h(
     'section',
     { class: 'stack gap-3' },
-    h('h2', { class: 'h4' }, 'Earn on FixitLIB'),
-    h(
-      'div',
-      { class: 'card stack gap-3', style: { background: 'var(--brand-50)', borderColor: 'transparent' } },
-      h(
-        'div',
-        { class: 'row gap-3' },
-        h('span', { class: 'row-icon', style: { '--hue': 42 } }, ic('hammer')),
-        h(
+    h('h2', { class: 'h4' }, listing ? 'My serviceman listing' : 'Earn on FixitLIB'),
+    listing
+      ? h(
           'div',
-          { class: 'stack grow' },
-          h('span', { class: 'strong' }, 'Register as a serviceman'),
-          h('span', { class: 'small dim' }, 'Get verified, list your trade and receive jobs in your area')
+          { class: 'card stack gap-3' },
+          h(
+            'div',
+            { class: 'row gap-3' },
+            h('span', { class: 'row-icon', style: { '--hue': 150 } }, ic('badge')),
+            h(
+              'div',
+              { class: 'stack grow' },
+              h('span', { class: 'strong' }, listing.headline),
+              h(
+                'span',
+                { class: 'small dim' },
+                `${listing.area} · ${money(listing.hourlyRateLRD, state.prefs.currency)}/hr · ` +
+                  (listing.reviewCount ? `${listing.rating.toFixed(1)}★` : 'no reviews yet')
+              )
+            )
+          ),
+          h(
+            'div',
+            { class: 'row gap-2' },
+            h(
+              'button',
+              { class: 'btn btn--primary btn--sm grow', onclick: () => navigate('/work') },
+              ic('hammer'),
+              'Go to work'
+            ),
+            h(
+              'button',
+              { class: 'btn btn--outline btn--sm grow', onclick: () => navigate('/register') },
+              ic('edit'),
+              'Edit listing'
+            )
+          )
         )
-      ),
-      h('button', { class: 'btn btn--primary btn--block', onclick: registerProvider }, 'Start registration')
-    )
+      : h(
+          'div',
+          { class: 'card stack gap-3', style: { background: 'var(--brand-50)', borderColor: 'transparent' } },
+          h(
+            'div',
+            { class: 'row gap-3' },
+            h('span', { class: 'row-icon', style: { '--hue': 42 } }, ic('hammer')),
+            h(
+              'div',
+              { class: 'stack grow' },
+              h('span', { class: 'strong' }, 'Register as a serviceman'),
+              h('span', { class: 'small dim' }, 'List your trade and receive jobs in your area. Free to list.')
+            )
+          ),
+          h('button', { class: 'btn btn--primary btn--block', onclick: () => navigate('/register') }, 'Start registration')
+        )
   )
 
   /* --- Support & account ------------------------------------------------- */
@@ -144,7 +183,7 @@ export default async function profileView() {
       navRow({ title: 'Safety centre', subtitle: 'Staying safe when hiring', iconName: 'shield', hue: 150, onClick: () => showInfo('Safety centre', SAFETY_TEXT) }),
       navRow({ title: 'How FixitPay works', iconName: 'wallet', hue: 200, onClick: () => showInfo('How FixitPay works', PAY_TEXT) }),
       navRow({ title: 'Contact support', subtitle: 'support@fixitlib.lr', iconName: 'headset', hue: 260, onClick: () => showInfo('Contact support', SUPPORT_TEXT) }),
-      navRow({ title: 'About FixitLIB', subtitle: `${api.mode === 'firebase' ? 'Connected' : 'Demo mode'} · v1.0`, iconName: 'info', hue: 220, onClick: showAbout })
+      navRow({ title: 'About FixitLIB', subtitle: 'Version 1.0', iconName: 'info', hue: 220, onClick: showAbout })
     )
   )
 
@@ -312,43 +351,6 @@ export default async function profileView() {
     })
   }
 
-  function registerProvider() {
-    haptic()
-    const steps = [
-      ['user', 'Your details and photo'],
-      ['badge', 'Government ID for verification'],
-      ['hammer', 'Trade, skills and hourly rate'],
-      ['image', 'Photos of work you have done'],
-      ['wallet', 'Mobile Money number for payouts'],
-    ]
-    sheet({
-      title: 'Register as a serviceman',
-      body: h(
-        'div',
-        { class: 'stack gap-4' },
-        h('p', { class: 'small muted' }, 'Registration takes about ten minutes. Verification is usually done within two working days.'),
-        h(
-          'div',
-          { class: 'stack gap-3' },
-          ...steps.map(([iconName, label], i) =>
-            h(
-              'div',
-              { class: 'row gap-3' },
-              h('span', { class: 'row-icon', style: { '--hue': 220 } }, ic(iconName)),
-              h('span', { class: 'stack grow' }, h('span', { class: 'strong small' }, label), h('span', { class: 'tiny dim' }, `Step ${i + 1}`))
-            )
-          )
-        ),
-        h(
-          'div',
-          { class: 'banner banner--info', style: { borderRadius: 'var(--r-lg)' } },
-          ic('info'),
-          h('span', {}, 'Provider onboarding is not wired up in this build — the flow is mapped out above.')
-        )
-      ),
-    })
-  }
-
   function showInfo(title, paragraphs) {
     sheet({
       title,
@@ -368,33 +370,12 @@ export default async function profileView() {
           { class: 'list' },
           h('div', { class: 'list__row list__row--static' },
             h('span', { class: 'stack grow' }, h('span', { class: 'small dim' }, 'Backend'),
-              h('span', { class: 'strong small' }, api.mode === 'firebase' ? 'Firebase (Auth, Firestore, Storage)' : 'Demo mode — local device storage'))),
+              h('span', { class: 'strong small' }, 'Firebase — Auth, Firestore, Storage'))),
           h('div', { class: 'list__row list__row--static' },
             h('span', { class: 'stack grow' }, h('span', { class: 'small dim' }, 'Exchange rate'),
               h('span', { class: 'strong small num' }, `L$${FX.rate} to US$1 (indicative)`)))
         ),
-        api.mode === 'demo' && api.resetDemo
-          ? h(
-              'button',
-              {
-                class: 'btn btn--outline btn--block',
-                onclick: async () => {
-                  const ok = await confirmSheet({
-                    title: 'Reset demo data?',
-                    message: 'Jobs, messages and photos saved on this device will be cleared.',
-                    confirmLabel: 'Reset',
-                    danger: true,
-                  })
-                  if (!ok) return
-                  api.resetDemo()
-                  toast('Demo data reset', 'ok')
-                  navigate('/')
-                },
-              },
-              ic('refresh'),
-              'Reset demo data'
-            )
-          : null
+        null
       ),
     })
   }

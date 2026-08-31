@@ -10,7 +10,7 @@ import {
   h, ic, haptic, toast, sheet, field, optionRow, money, moneyAlt,
   photoTile, lightbox, spinnerRow,
 } from '../ui.js'
-import { CATEGORIES, AREAS, PAYMENT_METHODS } from '../data/seed.js'
+import { CATEGORIES, AREAS, PAYMENT_METHODS } from '../data/catalog.js'
 import { pickImages, bytes } from '../lib/image.js'
 import { api } from '../backend/index.js'
 import { state } from '../state.js'

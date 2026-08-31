@@ -93,7 +93,7 @@ export default async function providerView({ id }) {
     h(
       'div',
       { class: 'row gap-2 mt-5' },
-      h('div', { class: 'stat' }, h('b', { class: 'num' }, String(provider.jobsDone)), h('span', {}, 'Jobs done')),
+      h('div', { class: 'stat' }, h('b', { class: 'num' }, String(provider.jobsDone || 0)), h('span', {}, 'Jobs done')),
       h('div', { class: 'stat' }, h('b', { class: 'num' }, `${provider.yearsExperience}y`), h('span', {}, 'Experience')),
       h('div', { class: 'stat' }, h('b', { class: 'num' }, `${provider.responseMins}m`), h('span', {}, 'Replies in'))
     )
@@ -196,8 +196,8 @@ export default async function providerView({ id }) {
   const reviewList = h('div', { class: 'stack gap-3' }, h('div', { class: 'skel skel--card' }))
   reviewsWrap.append(reviewList)
 
-  api.catalogue
-    .reviews(provider.id)
+  api.reviews
+    .forProvider(provider.id)
     .then((reviews) => {
       if (!reviews.length) {
         reviewList.replaceChildren(h('p', { class: 'small dim' }, 'No reviews yet — be the first to hire.'))
@@ -216,14 +216,11 @@ export default async function providerView({ id }) {
                 'div',
                 { class: 'stack grow' },
                 h('span', { class: 'strong small' }, r.author),
-                h('span', { class: 'tiny dim' }, new Date(r.date).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }))
+                h('span', { class: 'tiny dim' }, new Date(r.createdAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }))
               ),
               starRow(r.rating)
             ),
-            h('p', { class: 'small muted' }, r.text),
-            r.tags?.length
-              ? h('div', { class: 'row gap-1 wrap' }, ...r.tags.map((t) => badge(t)))
-              : null
+            r.text ? h('p', { class: 'small muted' }, r.text) : null
           )
         )
       )

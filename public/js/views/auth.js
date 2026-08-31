@@ -36,22 +36,6 @@ export default async function authView() {
     }
   })
 
-  const guestBtn = h(
-    'button',
-    {
-      class: 'btn btn--block btn--ghost',
-      onclick: async () => {
-        haptic()
-        try {
-          await api.auth.signInAsGuest()
-        } catch (err) {
-          toast('Could not continue as guest', 'err')
-        }
-      },
-    },
-    'Look around first'
-  )
-
   const perk = (iconName, title, text) =>
     h(
       'div',
@@ -83,22 +67,13 @@ export default async function authView() {
       perk('wallet', 'Pay how you pay', 'MTN Mobile Money, Orange Money or cash on completion')
     ),
 
-    h('div', { class: 'stack gap-2 mt-6' }, googleBtn, guestBtn),
+    h('div', { class: 'stack gap-2 mt-6' }, googleBtn),
 
     h(
       'p',
       { class: 'tiny dim mt-4', style: { textAlign: 'center' } },
       'By continuing you agree to the FixitLIB terms and privacy notice.'
-    ),
-
-    api.mode === 'demo'
-      ? h(
-          'div',
-          { class: 'banner banner--info mt-5', style: { borderRadius: 'var(--r-lg)' } },
-          ic('info'),
-          h('span', {}, 'Demo mode — no Firebase project connected yet. Everything is saved on this device only.')
-        )
-      : null
+    )
   )
 
   return { node }

@@ -8,7 +8,7 @@
 import { h, ic, haptic, toast } from './ui.js'
 import { icon } from './icons.js'
 import { state, setState, applyTheme } from './state.js'
-import { initBackend, api } from './backend/index.js'
+import { initBackend, api, NotConfiguredError } from './backend/index.js'
 import { route, mount, navigate, currentPath } from './router.js'
 
 const TABS = [
@@ -35,6 +35,8 @@ function registerRoutes() {
   route('/browse', view('browse'))
   route('/provider/:id', view('provider'))
   route('/post', view('post'))
+  route('/work', view('work'))
+  route('/register', view('register'))
   route('/jobs', view('jobs'))
   route('/job/:id', view('job'))
   route('/messages', view('messages'))
@@ -130,11 +132,11 @@ async function boot() {
   try {
     await initBackend()
   } catch (err) {
+    // Nothing works without Firebase, so say exactly what is missing rather
+    // than leaving a half-alive app on screen.
     console.error('[boot] backend failed', err)
-  }
-
-  if (api.mode === 'demo' && api.fallbackReason) {
-    console.info('[boot] demo mode:', api.fallbackReason)
+    showSetup(err)
+    return
   }
 
   let started = false
@@ -160,6 +162,43 @@ async function boot() {
   })
 
   registerServiceWorker()
+}
+
+/** Shown instead of the app when Firebase is not configured. */
+function showSetup(err) {
+  const missing = err instanceof NotConfiguredError ? err.missing : null
+  appEl.replaceChildren(
+    h(
+      'div',
+      { class: 'screen', style: { paddingBottom: 'var(--s-6)' } },
+      h(
+        'div',
+        { class: 'hero mt-5', style: { padding: 'var(--s-6) var(--s-5)' } },
+        h('img', { src: '/icon.svg', alt: '', width: '48', height: '48', style: { borderRadius: '14px' } }),
+        h('h1', { class: 'hero__title mt-4' }, 'Firebase is not connected'),
+        h('p', { class: 'hero__sub mt-2' }, 'FixitLIB stores every job, message and photo in Firebase. Set the project up and it will start.')
+      ),
+      missing?.length
+        ? h(
+            'div',
+            { class: 'card mt-5 stack gap-2' },
+            h('span', { class: 'strong small' }, 'Missing configuration'),
+            ...missing.map((k) => h('code', { class: 'small dim' }, k))
+          )
+        : h('p', { class: 'muted small mt-5' }, String(err?.message || err)),
+      h(
+        'div',
+        { class: 'card mt-4 stack gap-3' },
+        h('span', { class: 'strong small' }, 'What to do'),
+        h('p', { class: 'small muted' }, '1. Create a Firebase project and add a Web app.'),
+        h('p', { class: 'small muted' }, '2. Copy .env.example to .env and paste the six FIREBASE_ values (or set them in Vercel).'),
+        h('p', { class: 'small muted' }, '3. Enable Google sign-in, Firestore and Storage.'),
+        h('p', { class: 'small muted' }, '4. Run npm run deploy:rules and npm run seed, then reload.'),
+        h('p', { class: 'small dim' }, 'The README has the full checklist.')
+      ),
+      h('button', { class: 'btn btn--primary btn--block mt-5', onclick: () => location.reload() }, 'Reload')
+    )
+  )
 }
 
 function registerServiceWorker() {

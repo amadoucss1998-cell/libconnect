@@ -5,7 +5,7 @@
  */
 
 import { h, ic, avatar, ratingRow, badge, money, moneyAlt, timeAgo, haptic, hueFor } from './ui.js'
-import { CATEGORIES, PAYMENT_METHODS } from './data/seed.js'
+import { CATEGORIES, PAYMENT_METHODS } from './data/catalog.js'
 import { state } from './state.js'
 import { back as goBack, navigate } from './router.js'
 
@@ -121,7 +121,7 @@ export function providerCard(p, { compact = false, onOpen } = {}) {
       h(
         'div',
         { class: 'row between' },
-        ratingRow(p.rating, p.reviewCount),
+        p.reviewCount ? ratingRow(p.rating, p.reviewCount) : badge('New', 'brand'),
         h('span', { class: 'small strong num' }, `${money(p.hourlyRateLRD, cur)}/hr`)
       )
     )
@@ -152,7 +152,7 @@ export function providerCard(p, { compact = false, onOpen } = {}) {
         h(
           'div',
           { class: 'provider__meta mt-2' },
-          ratingRow(p.rating, p.reviewCount),
+          p.reviewCount ? ratingRow(p.rating, p.reviewCount) : badge('New on FixitLIB', 'brand', 'star'),
           h('span', { class: 'badge' }, ic('mapPin'), p.area),
           p.availableNow
             ? h('span', { class: 'badge badge--ok' }, h('i', { class: 'dot' }), 'Available')

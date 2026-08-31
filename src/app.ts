@@ -31,8 +31,10 @@ app.use(express.json({ limit: '1mb' }))
  * firestore.rules and storage.rules. Serving it from env vars still beats
  * committing it: the same build can point at dev and production projects.
  */
-function firebaseWebConfig() {
-  const cfg = {
+const REQUIRED_FIREBASE_KEYS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId'] as const
+
+function firebaseWebConfig(): Record<string, string | undefined> | null {
+  const cfg: Record<string, string | undefined> = {
     apiKey: process.env.FIREBASE_API_KEY,
     authDomain: process.env.FIREBASE_AUTH_DOMAIN,
     projectId: process.env.FIREBASE_PROJECT_ID,
@@ -40,23 +42,53 @@ function firebaseWebConfig() {
     messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
     appId: process.env.FIREBASE_APP_ID,
   }
-  // Without an apiKey and projectId the client falls back to demo mode.
-  return cfg.apiKey && cfg.projectId ? cfg : null
+  return REQUIRED_FIREBASE_KEYS.every((k) => cfg[k]) ? cfg : null
+}
+
+function missingFirebaseKeys() {
+  const env: Record<string, string> = {
+    apiKey: 'FIREBASE_API_KEY',
+    authDomain: 'FIREBASE_AUTH_DOMAIN',
+    projectId: 'FIREBASE_PROJECT_ID',
+    storageBucket: 'FIREBASE_STORAGE_BUCKET',
+    appId: 'FIREBASE_APP_ID',
+  }
+  return REQUIRED_FIREBASE_KEYS.filter((k) => !process.env[env[k]!]).map((k) => env[k]!)
+}
+
+/**
+ * Local emulator wiring. Only ever sent when FIREBASE_EMULATORS is set, so a
+ * production build cannot accidentally point the app at a local database.
+ */
+function emulatorConfig() {
+  if (process.env.FIREBASE_EMULATORS !== '1') return null
+  return {
+    host: process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1',
+    auth: Number(process.env.FIREBASE_EMULATOR_AUTH_PORT) || 9099,
+    firestore: Number(process.env.FIREBASE_EMULATOR_FIRESTORE_PORT) || 8080,
+    storage: Number(process.env.FIREBASE_EMULATOR_STORAGE_PORT) || 9199,
+  }
 }
 
 app.get('/api/config', (_req, res) => {
   res.set('cache-control', 'no-store')
   res.json({
     firebase: firebaseWebConfig(),
+    emulators: emulatorConfig(),
     // Indicative LRD per USD. Both currencies circulate in Liberia.
     fxRate: Number(process.env.FIXITLIB_FX_RATE) || 192,
   })
 })
 
 app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    mode: firebaseWebConfig() ? 'firebase' : 'demo',
+  const configured = !!firebaseWebConfig()
+  // Unconfigured is not healthy: the app cannot serve a single user without
+  // Firebase, so this reports it as a failure rather than an "ok" with a note.
+  res.status(configured ? 200 : 503).json({
+    status: configured ? 'ok' : 'unconfigured',
+    firebase: configured,
+    emulators: !!emulatorConfig(),
+    missing: configured ? [] : missingFirebaseKeys(),
     timestamp: new Date().toISOString(),
   })
 })

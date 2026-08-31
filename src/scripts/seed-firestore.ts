@@ -1,23 +1,29 @@
 /**
- * Seeds the catalogue into Firestore: categories, providers and reviews.
+ * Seeds the trades into Firestore.
  *
  * Run once after creating the project:
  *   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npm run seed
  *
- * Safe to re-run — every document is written by a stable id, so this updates
- * rather than duplicates. It never touches users, jobs or messages.
+ * This writes the category taxonomy and nothing else. Servicemen, reviews and
+ * conversations are created by real users through the app — the database ships
+ * empty of people on purpose.
+ *
+ * Safe to re-run: every document is written by a stable id, so this updates
+ * rather than duplicates.
  */
 
-// The browser and the seeder share one source of truth for the catalogue.
-import { CATEGORIES, PROVIDERS, REVIEWS } from '../../public/js/data/seed.js'
+// The browser and the seeder share one source of truth for the trades.
+import { CATEGORIES } from '../../public/js/data/catalog.js'
 
 type AnyRecord = Record<string, unknown>
 
 async function main() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT
   const hasAdc = !!process.env.GOOGLE_APPLICATION_CREDENTIALS
+  // The emulator accepts anything; credentials are only needed for a real project.
+  const emulated = !!process.env.FIRESTORE_EMULATOR_HOST
 
-  if (!raw && !hasAdc) {
+  if (!raw && !hasAdc && !emulated) {
     console.error(
       'No credentials found.\n' +
         'Set GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON path, or\n' +
@@ -32,7 +38,11 @@ async function main() {
   const app = appMod.getApps().length
     ? appMod.getApps()[0]!
     : appMod.initializeApp(
-        raw ? { credential: appMod.cert(JSON.parse(raw)) } : { credential: appMod.applicationDefault() }
+        emulated && !raw && !hasAdc
+          ? { projectId: process.env.FIREBASE_PROJECT_ID || 'demo-fixitlib' }
+          : raw
+            ? { credential: appMod.cert(JSON.parse(raw)) }
+            : { credential: appMod.applicationDefault() }
       )
 
   const db = storeMod.getFirestore(app)
@@ -57,10 +67,12 @@ async function main() {
     'categories',
     CATEGORIES.map((c: AnyRecord, order: number) => ({ ...c, order }))
   )
-  await writeAll('providers', PROVIDERS as AnyRecord[])
-  await writeAll('reviews', REVIEWS as AnyRecord[])
 
-  console.log('Done. The catalogue is live; jobs and messages are created by the app.')
+  console.log(
+    'Done. The trades are live.\n' +
+      'Servicemen appear once real people register through the app ' +
+      '(Profile → Register as a serviceman).'
+  )
 }
 
 main().catch((err) => {

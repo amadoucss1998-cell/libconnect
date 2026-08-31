@@ -4,7 +4,7 @@
  */
 
 import { h, ic, haptic, sheet, toast, money, debounce, emptyState, optionRow, switchRow, field } from '../ui.js'
-import { CATEGORIES, AREAS } from '../data/seed.js'
+import { CATEGORIES, AREAS } from '../data/catalog.js'
 import { api } from '../backend/index.js'
 import { state } from '../state.js'
 import { navigate } from '../router.js'

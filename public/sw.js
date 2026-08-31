@@ -20,15 +20,19 @@ const SHELL = [
   '/js/router.js',
   '/js/state.js',
   '/js/components.js',
-  '/js/data/seed.js',
+  '/js/data/catalog.js',
   '/js/lib/image.js',
   '/js/backend/index.js',
-  '/js/backend/demo.js',
 ]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE)
+      // addAll is all-or-nothing: one 404 and the worker never installs, so
+      // each file is cached on its own and a miss is survivable.
+      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting())
   )
 })
 

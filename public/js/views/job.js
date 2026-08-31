@@ -372,15 +372,21 @@ export default async function jobView({ id }) {
           {
             class: 'btn btn--primary btn--block',
             onclick: async () => {
-              await api.jobs.update(job.id, {
-                status: 'completed',
-                rating: stars,
-                review: note.value.trim() || null,
-                completedAt: Date.now(),
-              })
-              s.close()
-              haptic(24)
-              toast('Job closed — thank you for rating', 'ok')
+              try {
+                // The review has to land before the job closes: once the
+                // status moves off the job, this is the only record of how
+                // the work actually went.
+                if (job.providerId) {
+                  await api.reviews.create(job, { rating: stars, text: note.value.trim() })
+                }
+                await api.jobs.update(job.id, { status: 'completed', completedAt: Date.now() })
+                s.close()
+                haptic(24)
+                toast('Job closed — thank you for rating', 'ok')
+              } catch (err) {
+                console.error(err)
+                toast(err?.message || 'Could not close the job', 'err')
+              }
             },
           },
           'Confirm & close job'
