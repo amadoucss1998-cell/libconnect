@@ -7,9 +7,9 @@ technicians, electricians, plumbers, welders, solar installers, masons, AC
 engineers and more. Post a job, compare quotes, chat and share photos before
 anyone leaves their shop, agree the price, then pay by Mobile Money or cash.
 
-A mobile-first web app (installable as a PWA) on Turso — Google sign-in,
-live messaging with photo sharing, and a two-sided marketplace where
-servicemen register, see open jobs and send quotes.
+A mobile-first web app (installable as a PWA) on Turso — accounts, live
+messaging with photo sharing, and a two-sided marketplace where servicemen
+register, see open jobs and send quotes.
 
 ---
 
@@ -37,7 +37,7 @@ and Ganta.
 ## Features
 
 **For customers**
-- Google sign-in
+- Sign up with a phone number (or email) and a password
 - Browse 16 trades; filter by area, availability, verification, price ceiling; sort by rating, speed, price or jobs done
 - Serviceman profiles: verification tiers, reviews, work photos, skills, languages, payment methods
 - Post a job in three steps — trade, description with photos, then where/when/budget/payment
@@ -55,7 +55,8 @@ and Ganta.
 
 **Under the hood**
 - Turso (libSQL) for everything: users, listings, jobs, quotes, messages, reviews and photos
-- Google sign-in over OAuth 2.0, with the session in a signed HttpOnly cookie — no token in the browser, no database credential near the client
+- Passwords hashed with scrypt — a memory-hard KDF from Node's standard library, so there is no native dependency to build. The session is a signed HttpOnly cookie, so there is no token in the browser and no database credential near the client
+- Repeated failed sign-ins lock the account for fifteen minutes, counted in the database so it holds across serverless instances
 - Messages update by cursor poll rather than a socket; on an intermittent connection a dropped request just retries and the cursor means nothing is missed or repeated
 - Photos are compressed in the browser, then stored as JPEG blobs and served with an immutable cache header
 - Installable PWA with an offline shell and app shortcuts
@@ -72,12 +73,11 @@ npm run seed        # writes the 16 trades
 npm run dev         # http://localhost:3000
 ```
 
-With no `TURSO_DATABASE_URL` the app uses a local `local.db` SQLite file, and
-`ALLOW_DEV_LOGIN=1` gives you a "Sign in as a test user" button so you can walk
-the whole app without Google credentials. Both are refused in production.
+With no `TURSO_DATABASE_URL` the app uses a local `local.db` SQLite file, so a
+fresh clone runs with no account anywhere.
 
-To exercise the marketplace, sign in as two test users in two browser
-profiles: register one as a serviceman, post a job as the other.
+To exercise the marketplace, create two accounts in two browser profiles:
+register one as a serviceman, post a job as the other.
 
 ### Connecting Turso
 
@@ -92,18 +92,28 @@ The schema is applied automatically on the first request of each process, so
 there is no separate migration step on deploy. `npm run migrate` does it on
 demand.
 
-### Google sign-in
+### Accounts
 
-Google Cloud console → **APIs & Services → Credentials → Create OAuth client ID
-→ Web application**. Add both callbacks under *Authorized redirect URIs*:
+Sign-up takes a name, a password, and a phone number or an email address —
+whichever the person has. Phone leads because that is what people in Liberia
+actually hand out, and the app already collects it everywhere else.
 
+Numbers are normalised before they are stored, so `0770 111 222`,
+`231770111222` and `+231 770 111 222` are one account and not three. Emails are
+lowercased. Either works to sign in.
+
+Passwords need eight characters with letters and a number, are hashed with
+scrypt, and five wrong attempts lock the account for fifteen minutes.
+
+There is **no password reset yet** — it needs an SMS or email sender, and
+neither is wired up. Until then, a forgotten password is reset by hand:
+
+```sql
+-- Clear the password so the person can be given a new one out of band,
+-- or set a known hash generated with hashPassword() from src/auth.ts.
+update users set password_hash = null, failed_attempts = 0, locked_until = null
+where phone_norm = '+231770111222';
 ```
-http://localhost:3000/api/auth/callback
-https://your-app.vercel.app/api/auth/callback
-```
-
-Put the client id and secret in `.env`. Until you do, the app runs on dev
-login locally and refuses to start in production.
 
 ## Deploying to Vercel
 
@@ -128,33 +138,20 @@ In **Project → Settings → Environment Variables**:
 | --- | --- |
 | `TURSO_DATABASE_URL` | `libsql://…` from `turso db show` |
 | `TURSO_AUTH_TOKEN` | **Secret.** `turso db tokens create` |
-| `SESSION_SECRET` | **Secret.** 32 random bytes; signs the session cookie |
-| `GOOGLE_CLIENT_ID` | OAuth web client |
-| `GOOGLE_CLIENT_SECRET` | **Secret.** |
+| `SESSION_SECRET` | **Secret.** 32 random bytes; signs the session cookie. Changing it signs everyone out |
 | `FIXITLIB_FX_RATE` | Optional, defaults to `192` |
-
-Do **not** set `ALLOW_DEV_LOGIN` in production — the server refuses it on
-Vercel regardless, but leaving it out avoids the question.
 
 Missing `TURSO_DATABASE_URL` fails the deploy loudly rather than silently
 writing to a serverless filesystem that is discarded between requests.
 `/api/health` returns 503 with the list of what is missing.
 
-### 2. Authorise the callback URL
-
-Add `https://your-app.vercel.app/api/auth/callback` to the OAuth client's
-authorized redirect URIs. Without it Google sign-in fails on the deployed site
-while working fine on localhost — the most common thing to forget.
-
 ### Deployment checklist
 
 - [ ] Turso URL and token set in Vercel
 - [ ] `SESSION_SECRET` set to something random
-- [ ] Google client id and secret set
-- [ ] Deployed callback URL added to the OAuth client
 - [ ] `/api/health` reports `"status": "ok"`
 - [ ] `npm run seed` run against the production database
-- [ ] Google sign-in tested on the deployed URL, not just localhost
+- [ ] An account created and signed back into on the deployed URL
 - [ ] One account registered as a serviceman, so browse is not empty
 
 ### Notes on the Vercel config
@@ -190,7 +187,7 @@ public/                  the app — no build step, plain ES modules
 src/
   app.ts                 Express: pipeline, auth routes, API, static
   db.ts                  libSQL client and the schema
-  auth.ts                Google OAuth and signed session cookies
+  auth.ts                sign-up, sign-in, scrypt hashing, session cookies
   routes/
     catalog.ts           trades, listings, reviews, profile, favourites
     jobs.ts              jobs, the serviceman feed, quotes, completion
@@ -210,7 +207,7 @@ into a screen.
 
 | Table | Contents |
 | --- | --- |
-| `users` | One row per Google account. `role` flips to `provider` on registration |
+| `users` | One account. Identified by `phone_norm` or `email` (both uniquely indexed where set); `password_hash` is scrypt; `role` flips to `provider` on registration |
 | `categories` | The 16 trades. Seeded; read-only to clients |
 | `providers` | A listing keyed by the owner's user id. They edit their details; `rating_sum`, `review_count`, `jobs_done` and the `verified_*` flags are only ever written by the server |
 | `provider_categories` | Which trades a serviceman works in — what the job feed matches on |
@@ -228,6 +225,8 @@ serviceman share a thread and makes a quote traceable to a real account.
 ## Notes
 
 - **Authorisation is server-side.** Every route checks the session against the row it is about to read or write. The browser holds a cookie and nothing else — there is no database credential in the client, so there are no rules to get wrong.
+- **No password reset yet.** It needs an SMS or email sender. Until one exists, reset by hand with the SQL in *Accounts* above.
+- **Phone numbers are not verified.** Anyone can register any number. Add an SMS one-time code before that matters — a serviceman's number is what a customer calls.
 - **Ratings move with the review.** Closing a job writes the review and updates the serviceman's totals in one batch, so a rating cannot land without changing the average.
 - **Messaging is polling, not push.** Three seconds inside an open conversation, ten for lists, paused while the tab is hidden and caught up the moment it returns. If you outgrow it, the cursor API is already the right shape for server-sent events.
 - **Photos are database blobs.** Simple, one service, and fine at this size. Nothing outside `routes/photos.ts` knows where the bytes live, so swapping in Vercel Blob or S3 later is a single-file change.

@@ -1,18 +1,36 @@
 /**
- * Google sign-in and sessions.
+ * Accounts and sessions.
  *
- * Standard OAuth 2.0 authorization-code flow, then a signed cookie. There is
- * no session table: the cookie carries the user id and an HMAC over it, so a
- * serverless function can authenticate a request without a database round
- * trip. Signing out clears the cookie.
+ * Sign-up and sign-in against our own users table. Passwords are hashed with
+ * scrypt — a memory-hard KDF in Node's standard library, so there is no native
+ * dependency to build on a serverless runtime.
+ *
+ * The session is a signed cookie rather than a session table: it carries the
+ * user id and an HMAC over it, so a serverless function authenticates a
+ * request without a database round trip. Signing out clears the cookie.
  */
 
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 import type { Request, Response, NextFunction } from 'express'
 import { one, run } from './db.ts'
 
+const scrypt = promisify(crypto.scrypt) as (
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: crypto.ScryptOptions
+) => Promise<Buffer>
+
 const COOKIE = 'fixitlib_session'
 const MAX_AGE_DAYS = 30
+
+/** Deliberately slow. Raise N as phones and servers get faster. */
+const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 }
+
+/** Five wrong passwords buys a fifteen-minute wait. */
+const MAX_ATTEMPTS = 5
+const LOCKOUT_MS = 15 * 60_000
 
 export type SessionUser = {
   id: string
@@ -22,7 +40,63 @@ export type SessionUser = {
 }
 
 /* --------------------------------------------------------------------------
-   Cookie signing
+   Password hashing
+   -------------------------------------------------------------------------- */
+
+/** Stored as `scrypt$N$r$p$salt$hash`, so the parameters travel with the hash. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16)
+  const hash = await scrypt(password, salt, SCRYPT.keylen, SCRYPT)
+  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$')
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [scheme, n, r, p, saltB64, hashB64] = stored.split('$')
+  if (scheme !== 'scrypt' || !saltB64 || !hashB64) return false
+
+  const expected = Buffer.from(hashB64, 'base64')
+  const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), expected.length, {
+    N: Number(n),
+    r: Number(r),
+    p: Number(p),
+  })
+  return crypto.timingSafeEqual(actual, expected)
+}
+
+/* --------------------------------------------------------------------------
+   Identifiers
+   -------------------------------------------------------------------------- */
+
+/**
+ * Liberian numbers get written every way there is — 0770…, 231770…, +231 770…
+ * — so they are stored in one canonical form and matched on that. Anything
+ * that is not a recognisable Liberian mobile is kept as digits.
+ */
+export function normalizePhone(input: string): string {
+  const digits = String(input).replace(/[^\d]/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('231')) return `+${digits}`
+  if (digits.startsWith('0')) return `+231${digits.slice(1)}`
+  if (digits.length === 8 || digits.length === 9) return `+231${digits}`
+  return `+${digits}`
+}
+
+export const normalizeEmail = (input: string) => String(input).trim().toLowerCase()
+
+const looksLikeEmail = (s: string) => s.includes('@')
+
+/** Weak passwords are the most common way an account is lost. */
+export function passwordProblem(password: string): string | null {
+  if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters'
+  if (password.length > 200) return 'Password is too long'
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Password must contain both letters and a number'
+  }
+  return null
+}
+
+/* --------------------------------------------------------------------------
+   Cookie
    -------------------------------------------------------------------------- */
 
 function secret() {
@@ -36,19 +110,18 @@ const b64url = (buf: Buffer | string) =>
 
 const unb64url = (s: string) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
 
-function sign(payload: object) {
+function signToken(payload: object) {
   const body = b64url(JSON.stringify(payload))
   const mac = b64url(crypto.createHmac('sha256', secret()).update(body).digest())
   return `${body}.${mac}`
 }
 
-function verify(token: string): { uid: string; exp: number } | null {
+function verifyToken(token: string): { uid: string; exp: number } | null {
   const [body, mac] = token.split('.')
   if (!body || !mac) return null
 
   const expected = crypto.createHmac('sha256', secret()).update(body).digest()
   const given = unb64url(mac)
-  // Constant-time compare; timingSafeEqual throws on a length mismatch.
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null
 
   try {
@@ -71,8 +144,7 @@ function parseCookies(header = '') {
 }
 
 function setSession(res: Response, uid: string) {
-  const exp = Date.now() + MAX_AGE_DAYS * 864e5
-  const token = sign({ uid, exp })
+  const token = signToken({ uid, exp: Date.now() + MAX_AGE_DAYS * 864e5 })
   const secure = process.env.NODE_ENV === 'production' || !!process.env.VERCEL
   res.setHeader(
     'set-cookie',
@@ -98,155 +170,149 @@ declare global {
   }
 }
 
-/** Attaches req.user when the cookie is valid. Never rejects. */
 export async function attachUser(req: Request, _res: Response, next: NextFunction) {
   const token = parseCookies(req.headers.cookie)[COOKIE]
   if (!token) return next()
 
-  const session = verify(token)
+  const session = verifyToken(token)
   if (!session) return next()
 
   const row = await one<{ id: string; name: string; email: string | null; photo_url: string | null }>(
     'select id, name, email, photo_url from users where id = ?',
     [session.uid]
   )
-  if (row) {
-    req.user = { id: row.id, name: row.name, email: row.email, photoURL: row.photo_url }
-  }
+  if (row) req.user = { id: row.id, name: row.name, email: row.email, photoURL: row.photo_url }
   next()
 }
 
-/** Guards a route. Everything that writes uses this. */
 export function requireUser(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: 'Sign in to continue' })
   next()
 }
 
 /* --------------------------------------------------------------------------
-   Users
+   Sign up
    -------------------------------------------------------------------------- */
 
-async function upsertGoogleUser(profile: {
-  sub: string
-  name?: string
-  email?: string
-  picture?: string
-}): Promise<SessionUser> {
-  const existing = await one<{ id: string }>('select id from users where google_sub = ?', [profile.sub])
+type UserRow = {
+  id: string
+  name: string
+  email: string | null
+  photo_url: string | null
+  password_hash: string | null
+  failed_attempts: number
+  locked_until: number | null
+}
 
-  if (existing) {
-    await run('update users set name = ?, email = ?, photo_url = ? where id = ?', [
-      profile.name || 'Neighbour',
-      profile.email || null,
-      profile.picture || null,
-      existing.id,
-    ])
-    return {
-      id: existing.id,
-      name: profile.name || 'Neighbour',
-      email: profile.email || null,
-      photoURL: profile.picture || null,
-    }
+export async function signUp(req: Request, res: Response) {
+  const body = req.body || {}
+  const name = String(body.name || '').trim()
+  const password = String(body.password || '')
+  const phone = body.phone ? normalizePhone(body.phone) : ''
+  const email = body.email ? normalizeEmail(body.email) : ''
+
+  if (name.length < 2) return res.status(400).json({ error: 'Enter your name' })
+  if (!phone && !email) return res.status(400).json({ error: 'Enter a phone number or an email address' })
+  if (phone && phone.replace(/\D/g, '').length < 8) {
+    return res.status(400).json({ error: 'That phone number does not look right' })
+  }
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return res.status(400).json({ error: 'That email address does not look right' })
+  }
+
+  const weak = passwordProblem(password)
+  if (weak) return res.status(400).json({ error: weak })
+
+  // Checked before insert so the message is useful; the unique indexes below
+  // are what actually guarantee it under a race.
+  if (phone && (await one('select 1 from users where phone_norm = ?', [phone]))) {
+    return res.status(409).json({ error: 'An account already uses that phone number' })
+  }
+  if (email && (await one('select 1 from users where email = ?', [email]))) {
+    return res.status(409).json({ error: 'An account already uses that email address' })
   }
 
   const id = crypto.randomUUID()
-  await run(
-    `insert into users (id, google_sub, email, name, photo_url, created_at)
-     values (?, ?, ?, ?, ?, ?)`,
-    [id, profile.sub, profile.email || null, profile.name || 'Neighbour', profile.picture || null, Date.now()]
-  )
-  return { id, name: profile.name || 'Neighbour', email: profile.email || null, photoURL: profile.picture || null }
-}
-
-/* --------------------------------------------------------------------------
-   Google OAuth
-   -------------------------------------------------------------------------- */
-
-export const googleConfigured = () =>
-  !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET
-
-function redirectUri(req: Request) {
-  if (process.env.OAUTH_REDIRECT_URI) return process.env.OAUTH_REDIRECT_URI
-  // Behind Vercel's proxy the protocol is only in the forwarded header.
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol
-  return `${proto}://${req.get('host')}/api/auth/callback`
-}
-
-/** Step 1: send the browser to Google. */
-export function startGoogleLogin(req: Request, res: Response) {
-  if (!googleConfigured()) {
-    return res.status(503).json({ error: 'Google sign-in is not configured on this server' })
-  }
-  // The state is signed so the callback can prove it started here.
-  const state = sign({ uid: 'oauth', exp: Date.now() + 10 * 60_000 })
-  const params = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID!,
-    redirect_uri: redirectUri(req),
-    response_type: 'code',
-    scope: 'openid email profile',
-    state,
-    prompt: 'select_account',
-  })
-  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
-}
-
-/** Step 2: exchange the code, create the session, return to the app. */
-export async function finishGoogleLogin(req: Request, res: Response) {
-  const { code, state } = req.query as { code?: string; state?: string }
-  if (!code || !state || !verify(state)) {
-    return res.status(400).send('Sign-in failed: bad request state. Please try again.')
-  }
-
   try {
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: process.env.GOOGLE_CLIENT_ID!,
-        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-        redirect_uri: redirectUri(req),
-        grant_type: 'authorization_code',
-      }),
-    })
-
-    if (!tokenRes.ok) throw new Error(`Google rejected the code (${tokenRes.status})`)
-    const tokens = (await tokenRes.json()) as { id_token?: string }
-    if (!tokens.id_token) throw new Error('No id_token in Google response')
-
-    // The token came straight from Google over TLS, authenticated with our
-    // client secret, so the payload is trustworthy without a JWKS check.
-    const payloadPart = tokens.id_token.split('.')[1]
-    if (!payloadPart) throw new Error('Malformed id_token')
-    const profile = JSON.parse(unb64url(payloadPart).toString())
-
-    const user = await upsertGoogleUser(profile)
-    setSession(res, user.id)
-    res.redirect('/')
+    await run(
+      `insert into users (id, name, email, phone, phone_norm, password_hash, area, role, created_at)
+       values (?, ?, ?, ?, ?, ?, '', 'customer', ?)`,
+      [id, name, email || null, body.phone ? String(body.phone).trim() : '', phone || null, await hashPassword(password), Date.now()]
+    )
   } catch (err) {
-    console.error('[auth] google callback failed', err)
-    res.status(502).send('Sign-in failed. Please try again.')
+    // Two people registering the same number at once land here.
+    if (String((err as Error).message).includes('UNIQUE')) {
+      return res.status(409).json({ error: 'An account already uses those details' })
+    }
+    throw err
   }
+
+  setSession(res, id)
+  res.status(201).json({ user: { uid: id, name, email: email || null, photoURL: null } })
 }
 
 /* --------------------------------------------------------------------------
-   Development login
+   Sign in
    -------------------------------------------------------------------------- */
 
-/**
- * Signs in a named local account without Google. Gated on ALLOW_DEV_LOGIN and
- * refused whenever the app is running on Vercel, so it cannot be reached in
- * production even if the variable is set by accident.
- */
-export const devLoginAllowed = () =>
-  process.env.ALLOW_DEV_LOGIN === '1' && !process.env.VERCEL && process.env.NODE_ENV !== 'production'
+export async function signIn(req: Request, res: Response) {
+  const identifier = String(req.body?.identifier || '').trim()
+  const password = String(req.body?.password || '')
+  if (!identifier || !password) {
+    return res.status(400).json({ error: 'Enter your phone or email and your password' })
+  }
 
-export async function devLogin(req: Request, res: Response) {
-  if (!devLoginAllowed()) return res.status(404).json({ error: 'Not found' })
+  const row = looksLikeEmail(identifier)
+    ? await one<UserRow>('select * from users where email = ?', [normalizeEmail(identifier)])
+    : await one<UserRow>('select * from users where phone_norm = ?', [normalizePhone(identifier)])
 
-  const name = String((req.body?.name || 'Test User')).slice(0, 60)
-  const key = `dev:${name.toLowerCase().replace(/\s+/g, '-')}`
-  const user = await upsertGoogleUser({ sub: key, name, email: `${key}@example.test` })
-  setSession(res, user.id)
-  res.json({ user })
+  // The same message and roughly the same work either way, so this cannot be
+  // used to discover which phone numbers have accounts.
+  const wrong = () => res.status(401).json({ error: 'Wrong phone/email or password' })
+
+  if (!row || !row.password_hash) {
+    await hashPassword(password)
+    return wrong()
+  }
+
+  if (row.locked_until && Number(row.locked_until) > Date.now()) {
+    const mins = Math.ceil((Number(row.locked_until) - Date.now()) / 60000)
+    return res.status(429).json({ error: `Too many attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` })
+  }
+
+  if (!(await verifyPassword(password, row.password_hash))) {
+    const attempts = Number(row.failed_attempts || 0) + 1
+    const lockUntil = attempts >= MAX_ATTEMPTS ? Date.now() + LOCKOUT_MS : null
+    await run('update users set failed_attempts = ?, locked_until = ? where id = ?', [
+      lockUntil ? 0 : attempts,
+      lockUntil,
+      row.id,
+    ])
+    return wrong()
+  }
+
+  await run('update users set failed_attempts = 0, locked_until = null where id = ?', [row.id])
+  setSession(res, row.id)
+  res.json({ user: { uid: row.id, name: row.name, email: row.email, photoURL: row.photo_url } })
+}
+
+/* --------------------------------------------------------------------------
+   Password change
+   -------------------------------------------------------------------------- */
+
+export async function changePassword(req: Request, res: Response) {
+  const current = String(req.body?.currentPassword || '')
+  const next = String(req.body?.newPassword || '')
+
+  const weak = passwordProblem(next)
+  if (weak) return res.status(400).json({ error: weak })
+
+  const row = await one<UserRow>('select * from users where id = ?', [req.user!.id])
+  if (!row?.password_hash || !(await verifyPassword(current, row.password_hash))) {
+    return res.status(401).json({ error: 'Your current password is not right' })
+  }
+
+  await run('update users set password_hash = ? where id = ?', [await hashPassword(next), req.user!.id])
+  // The cookie stays valid: this device just proved it knows the password.
+  res.json({ ok: true })
 }

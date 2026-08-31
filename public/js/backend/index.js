@@ -9,8 +9,6 @@ import * as impl from './api.js'
 
 export const api = {
   ready: false,
-  googleSignIn: false,
-  devLogin: false,
   auth: impl.auth,
   catalogue: impl.catalogue,
   providers: impl.providers,
@@ -45,15 +43,6 @@ export async function initBackend() {
     FX.rate = config.fxRate
   }
 
-  if (!config.googleSignIn && !config.devLogin) {
-    throw new NotConfiguredError('No sign-in method is configured on the server', [
-      'GOOGLE_CLIENT_ID',
-      'GOOGLE_CLIENT_SECRET',
-    ])
-  }
-
-  api.googleSignIn = config.googleSignIn
-  api.devLogin = config.devLogin
   api.ready = true
 
   // Restores the session from the cookie before the first screen renders.

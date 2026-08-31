@@ -139,18 +139,23 @@ export const auth = {
     return currentUser
   },
 
-  /** Full-page redirect: the OAuth flow cannot run inside fetch. */
-  signInWithGoogle() {
-    location.href = '/api/auth/google'
-  },
-
-  /** Local development only; the server refuses this in production. */
-  async devSignIn(name) {
-    const { user } = await post('/auth/dev', { name })
-    currentUser = { uid: user.id, name: user.name, email: user.email, photoURL: user.photoURL }
+  async signUp({ name, phone, email, password }) {
+    const { user } = await post('/auth/signup', { name, phone, email, password })
+    currentUser = user
     announce()
     return currentUser
   },
+
+  /** `identifier` is a phone number or an email address. */
+  async signIn({ identifier, password }) {
+    const { user } = await post('/auth/signin', { identifier, password })
+    currentUser = user
+    announce()
+    return currentUser
+  },
+
+  changePassword: (currentPassword, newPassword) =>
+    post('/auth/password', { currentPassword, newPassword }),
 
   async signOut() {
     await post('/auth/signout')

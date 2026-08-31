@@ -69,16 +69,24 @@ export async function batch(statements: { sql: string; args?: InArgs }[]) {
  */
 const SCHEMA = [
   `create table if not exists users (
-     id           text primary key,
-     google_sub   text unique,
-     email        text,
-     name         text not null,
-     photo_url    text,
-     phone        text not null default '',
-     area         text not null default '',
-     role         text not null default 'customer',
-     created_at   integer not null
+     id              text primary key,
+     name            text not null,
+     email           text,
+     phone           text not null default '',
+     phone_norm      text,
+     password_hash   text,
+     photo_url       text,
+     area            text not null default '',
+     role            text not null default 'customer',
+     failed_attempts integer not null default 0,
+     locked_until    integer,
+     created_at      integer not null
    )`,
+
+  // Partial indexes: an account identifies by phone or email, not necessarily
+  // both, and several rows with no email must not collide.
+  `create unique index if not exists idx_users_phone on users (phone_norm) where phone_norm is not null`,
+  `create unique index if not exists idx_users_email on users (email) where email is not null`,
 
   `create table if not exists categories (
      id            text primary key,
@@ -231,12 +239,33 @@ const SCHEMA = [
   `create index if not exists idx_providers_listed on providers (listed, area)`,
 ]
 
+/**
+ * Columns added after the first release. `create table if not exists` will not
+ * add them to a table that already exists, so they are applied separately.
+ */
+const ADDED_COLUMNS: { table: string; column: string; definition: string }[] = [
+  { table: 'users', column: 'phone_norm', definition: 'text' },
+  { table: 'users', column: 'password_hash', definition: 'text' },
+  { table: 'users', column: 'failed_attempts', definition: 'integer not null default 0' },
+  { table: 'users', column: 'locked_until', definition: 'integer' },
+]
+
+async function addMissingColumns() {
+  for (const { table, column, definition } of ADDED_COLUMNS) {
+    const cols = await all<{ name: string }>(`pragma table_info(${table})`)
+    if (!cols.length) continue // table not created yet; the CREATE covers it
+    if (cols.some((c) => c.name === column)) continue
+    await run(`alter table ${table} add column ${column} ${definition}`)
+  }
+}
+
 let migrated: Promise<void> | null = null
 
 /** Runs once per process; every request awaits the same promise. */
 export function migrate(): Promise<void> {
   migrated ??= (async () => {
     for (const sql of SCHEMA) await run(sql)
+    await addMissingColumns()
   })()
   return migrated
 }

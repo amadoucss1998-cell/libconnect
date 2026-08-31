@@ -1,9 +1,9 @@
 /**
  * FixitLIB server.
  *
- * Everything the app needs lives here: Google sign-in, the REST API over
- * Turso, and photo storage. The browser talks only to this origin, so there
- * is no database credential anywhere near the client.
+ * Everything the app needs lives here: accounts, the REST API over Turso, and
+ * photo storage. The browser talks only to this origin, so there is no
+ * database credential anywhere near the client.
  */
 
 import express from 'express'
@@ -12,15 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { migrate, isTurso } from './db.ts'
-import {
-  attachUser,
-  clearSession,
-  devLogin,
-  devLoginAllowed,
-  finishGoogleLogin,
-  googleConfigured,
-  startGoogleLogin,
-} from './auth.ts'
+import { attachUser, changePassword, clearSession, requireUser, signIn, signUp } from './auth.ts'
 import { catalogRouter } from './routes/catalog.ts'
 import { jobsRouter } from './routes/jobs.ts'
 import { chatRouter } from './routes/chat.ts'
@@ -61,9 +53,9 @@ app.use('/api', attachUser)
    Auth
    -------------------------------------------------------------------------- */
 
-app.get('/api/auth/google', startGoogleLogin)
-app.get('/api/auth/callback', finishGoogleLogin)
-app.post('/api/auth/dev', devLogin)
+app.post('/api/auth/signup', signUp)
+app.post('/api/auth/signin', signIn)
+app.post('/api/auth/password', requireUser, changePassword)
 app.post('/api/auth/signout', (_req, res) => {
   clearSession(res)
   res.json({ ok: true })
@@ -81,8 +73,6 @@ app.use('/api', photosRouter)
 app.get('/api/config', (_req, res) => {
   res.set('cache-control', 'no-store')
   res.json({
-    googleSignIn: googleConfigured(),
-    devLogin: devLoginAllowed(),
     // Indicative LRD per USD. Both currencies circulate in Liberia.
     fxRate: Number(process.env.FIXITLIB_FX_RATE) || 192,
   })
@@ -91,7 +81,6 @@ app.get('/api/config', (_req, res) => {
 app.get('/api/health', async (_req, res) => {
   const problems: string[] = []
   if (!process.env.SESSION_SECRET) problems.push('SESSION_SECRET')
-  if (!googleConfigured() && !devLoginAllowed()) problems.push('GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET')
 
   let database = 'ok'
   try {
@@ -105,7 +94,6 @@ app.get('/api/health', async (_req, res) => {
     status: problems.length ? 'unconfigured' : 'ok',
     database,
     storage: isTurso() ? 'turso' : 'local sqlite file',
-    googleSignIn: googleConfigured(),
     missing: problems,
     timestamp: new Date().toISOString(),
   })

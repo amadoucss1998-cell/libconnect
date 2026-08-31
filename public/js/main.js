@@ -192,8 +192,8 @@ function showSetup(err) {
         h('span', { class: 'strong small' }, 'What to do'),
         h('p', { class: 'small muted' }, '1. Copy .env.example to .env (or set the same variables in Vercel).'),
         h('p', { class: 'small muted' }, '2. Add TURSO_DATABASE_URL, TURSO_AUTH_TOKEN and SESSION_SECRET.'),
-        h('p', { class: 'small muted' }, '3. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET for sign-in.'),
-        h('p', { class: 'small muted' }, '4. Run npm run seed, then reload.'),
+        h('p', { class: 'small muted' }, '3. Run npm run seed to create the tables and trades.'),
+        h('p', { class: 'small muted' }, '4. Reload this page.'),
         h('p', { class: 'small dim' }, 'The README has the full checklist.')
       ),
       h('button', { class: 'btn btn--primary btn--block mt-5', onclick: () => location.reload() }, 'Reload')

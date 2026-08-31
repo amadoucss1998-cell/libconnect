@@ -180,6 +180,7 @@ export default async function profileView() {
     h(
       'div',
       { class: 'list' },
+      navRow({ title: 'Change password', iconName: 'lock', hue: 200, onClick: changePassword }),
       navRow({ title: 'Safety centre', subtitle: 'Staying safe when hiring', iconName: 'shield', hue: 150, onClick: () => showInfo('Safety centre', SAFETY_TEXT) }),
       navRow({ title: 'How FixitPay works', iconName: 'wallet', hue: 200, onClick: () => showInfo('How FixitPay works', PAY_TEXT) }),
       navRow({ title: 'Contact support', subtitle: 'support@fixitlib.lr', iconName: 'headset', hue: 260, onClick: () => showInfo('Contact support', SUPPORT_TEXT) }),
@@ -195,7 +196,7 @@ export default async function profileView() {
         haptic()
         const ok = await confirmSheet({
           title: 'Sign out?',
-          message: 'You can sign back in with Google any time.',
+          message: 'You can sign back in with your phone or email any time.',
           confirmLabel: 'Sign out',
           danger: true,
         })
@@ -348,6 +349,33 @@ export default async function profileView() {
           'Save'
         ),
       ],
+    })
+  }
+
+  function changePassword() {
+    haptic()
+    const current = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Current password' })
+    const next = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'At least 8 characters' })
+    const save = h('button', { class: 'btn btn--primary btn--block' }, 'Change password')
+
+    const s = sheet({
+      title: 'Change password',
+      body: h('div', { class: 'stack gap-4' }, field('Current password', current), field('New password', next)),
+      actions: [save],
+    })
+
+    save.addEventListener('click', async () => {
+      save.disabled = true
+      save.textContent = 'Saving…'
+      try {
+        await api.auth.changePassword(current.value, next.value)
+        s.close()
+        toast('Password changed', 'ok')
+      } catch (err) {
+        toast(err.message, 'err')
+        save.disabled = false
+        save.textContent = 'Change password'
+      }
     })
   }
 
