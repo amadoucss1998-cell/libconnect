@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover lets the app paint under the notch and home indicator -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>FixitLIB — Find trusted servicemen in Liberia</title>
+    <meta
+      name="description"
+      content="FixitLIB connects you with verified generator technicians, electricians, plumbers, welders and more across Monrovia and up-country Liberia."
+    />
+
+    <meta name="theme-color" content="#f5f6fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080b17" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FixitLIB" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+
+    <script>
+      /* Apply the saved theme before first paint so there is no flash. */
+      try {
+        var t = localStorage.getItem('fixitlib.theme')
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app" class="app">
+      <!-- First paint before JS boots: a skeleton, not a blank screen. -->
+      <div class="screen" aria-busy="true">
+        <div class="skel" style="height: 148px; border-radius: 28px"></div>
+        <div class="skel skel--title mt-5"></div>
+        <div class="row gap-3 mt-4">
+          <div class="skel" style="width: 58px; height: 58px; border-radius: 16px"></div>
+          <div class="skel" style="width: 58px; height: 58px; border-radius: 16px"></div>
+          <div class="skel" style="width: 58px; height: 58px; border-radius: 16px"></div>
+          <div class="skel" style="width: 58px; height: 58px; border-radius: 16px"></div>
+        </div>
+        <div class="skel skel--card mt-5"></div>
+        <div class="skel skel--card mt-3"></div>
+      </div>
+    </div>
+    <div id="toast-host" class="toast-host" role="status" aria-live="polite"></div>
+
+    <noscript>
+      <div class="banner">FixitLIB needs JavaScript enabled to run.</div>
+    </noscript>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,36 @@
+{
+  "name": "fixitlib",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FixitLIB — connect with trusted servicemen for any job around the house.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-strip-types --watch src/server.ts",
+    "start": "node --experimental-strip-types src/server.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "seed": "node --experimental-strip-types src/scripts/seed-firestore.ts",
+    "emulators": "firebase emulators:start",
+    "deploy": "vercel deploy --prod",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "marketplace",
+    "services",
+    "handyman",
+    "liberia"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "firebase-admin": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

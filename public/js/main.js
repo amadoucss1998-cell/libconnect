@@ -1,0 +1,176 @@
+/**
+ * FixitLIB — boot.
+ *
+ * Chooses a backend, gates on auth, mounts the router and keeps the tab bar
+ * in sync with the current route.
+ */
+
+import { h, ic, haptic, toast } from './ui.js'
+import { icon } from './icons.js'
+import { state, setState, applyTheme } from './state.js'
+import { initBackend, api } from './backend/index.js'
+import { route, mount, navigate, currentPath } from './router.js'
+
+const TABS = [
+  { path: '/', label: 'Home', icon: 'home' },
+  { path: '/jobs', label: 'Jobs', icon: 'clipboard' },
+  { path: '/post', label: 'Post', icon: 'plus', primary: true },
+  { path: '/messages', label: 'Chats', icon: 'chat' },
+  { path: '/profile', label: 'Profile', icon: 'user' },
+]
+
+const appEl = document.getElementById('app')
+let outlet = null
+let tabbar = null
+let unsubUnread = null
+
+/* ==========================================================================
+   Routes
+   ========================================================================== */
+
+function registerRoutes() {
+  const view = (name) => async (params) => (await import(`./views/${name}.js`)).default(params)
+
+  route('/', view('home'))
+  route('/browse', view('browse'))
+  route('/provider/:id', view('provider'))
+  route('/post', view('post'))
+  route('/jobs', view('jobs'))
+  route('/job/:id', view('job'))
+  route('/messages', view('messages'))
+  route('/chat/:id', view('chat'))
+  route('/profile', view('profile'))
+}
+
+/* ==========================================================================
+   Chrome
+   ========================================================================== */
+
+function buildTabbar() {
+  const bar = h('nav', { class: 'tabbar', 'aria-label': 'Main' })
+
+  for (const tab of TABS) {
+    const btn = h(
+      'button',
+      {
+        class: `tab ${tab.primary ? 'tab--primary' : ''}`,
+        'aria-label': tab.label,
+        dataset: { path: tab.path },
+        onclick: () => {
+          haptic()
+          navigate(tab.path)
+        },
+      },
+      tab.primary
+        ? h('span', { class: 'tab__ring' }, ic(tab.icon))
+        : h('span', { style: { display: 'contents' }, html: icon(tab.icon) }),
+      h('span', {}, tab.label)
+    )
+    bar.append(btn)
+  }
+  return bar
+}
+
+function syncTabs() {
+  const path = currentPath().split('?')[0]
+  for (const btn of tabbar.querySelectorAll('.tab')) {
+    const tabPath = btn.dataset.path
+    const active = tabPath === '/' ? path === '/' : path.startsWith(tabPath)
+    if (active) btn.setAttribute('aria-current', 'page')
+    else btn.removeAttribute('aria-current')
+  }
+}
+
+/** Unread count on the Chats tab. */
+function watchUnread() {
+  unsubUnread?.()
+  unsubUnread = api.chat.subscribeThreads((threads) => {
+    const total = threads.reduce((n, t) => n + (t.unread || 0), 0)
+    setState({ unreadThreads: total })
+    const chatsTab = tabbar?.querySelector('[data-path="/messages"]')
+    if (!chatsTab) return
+    chatsTab.querySelector('.tab__badge')?.remove()
+    if (total > 0) chatsTab.append(h('span', { class: 'tab__badge' }, total > 9 ? '9+' : String(total)))
+  })
+}
+
+/* ==========================================================================
+   Screens
+   ========================================================================== */
+
+async function showAuth() {
+  unsubUnread?.()
+  unsubUnread = null
+  const { default: authView } = await import('./views/auth.js')
+  const { node } = await authView()
+  appEl.replaceChildren(node)
+}
+
+function showApp() {
+  outlet = h('div', { class: 'grow' })
+  tabbar = buildTabbar()
+  appEl.replaceChildren(outlet, tabbar)
+
+  document.addEventListener('route:changed', syncTabs)
+  mount(outlet)
+  syncTabs()
+  watchUnread()
+}
+
+/* ==========================================================================
+   Boot
+   ========================================================================== */
+
+async function boot() {
+  applyTheme()
+  document.documentElement.classList.toggle('lite', !!state.prefs.liteMode)
+
+  registerRoutes()
+
+  try {
+    await initBackend()
+  } catch (err) {
+    console.error('[boot] backend failed', err)
+  }
+
+  if (api.mode === 'demo' && api.fallbackReason) {
+    console.info('[boot] demo mode:', api.fallbackReason)
+  }
+
+  let started = false
+  api.auth.onChange(async (user) => {
+    setState({ user })
+
+    if (!user) {
+      started = false
+      await showAuth()
+      return
+    }
+
+    setState({ profile: await api.profile.get().catch(() => null) })
+
+    if (!started) {
+      started = true
+      showApp()
+      // A deep link (a shared provider, a chat) survives the sign-in round trip.
+      if (!location.hash || location.hash === '#/') navigate('/', { replace: true })
+    } else {
+      watchUnread()
+    }
+  })
+
+  registerServiceWorker()
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return
+  // Only on https / localhost, which is where a service worker is allowed anyway.
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => console.info('[sw] not registered', err))
+  })
+}
+
+window.addEventListener('offline', () => toast('You are offline — some things will wait', 'err'))
+window.addEventListener('online', () => toast('Back online', 'ok'))
+
+boot()

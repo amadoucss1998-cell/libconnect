@@ -1,0 +1,22 @@
+{
+  "name": "FixitLIB — Find trusted servicemen",
+  "short_name": "FixitLIB",
+  "description": "Connect with verified servicemen across Liberia: generators, electrical, plumbing, welding, solar and more.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f6fb",
+  "theme_color": "#1d4fd8",
+  "lang": "en-LR",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Post a job", "url": "/#/post", "description": "Describe a job and get quotes" },
+    { "name": "My jobs", "url": "/#/jobs", "description": "Track your active jobs" },
+    { "name": "Messages", "url": "/#/messages", "description": "Chat with servicemen" }
+  ]
+}

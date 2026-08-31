@@ -1,0 +1,182 @@
+/* ==========================================================================
+   FixitLIB — design tokens
+   Mobile-first. Every value here is theme-aware; components never hardcode.
+   ========================================================================== */
+
+:root {
+  /* --- Brand ------------------------------------------------------------ */
+  /* Blue/violet carries the product; orange is the "trades" action colour;
+     Liberia red is reserved for urgency so it keeps its meaning. */
+  --brand-50: #eef3ff;
+  --brand-100: #dbe5ff;
+  --brand-200: #bcd0ff;
+  --brand-300: #8fb0ff;
+  --brand-400: #5c86fb;
+  --brand-500: #3563ef;
+  --brand-600: #1d4fd8;
+  --brand-700: #173db0;
+  --violet-400: #a78bfa;
+  --violet-500: #8b5cf6;
+  --violet-600: #7c3aed;
+
+  --accent-400: #ff9d4d;
+  --accent-500: #ff7a1a;
+  --accent-600: #e85f00;
+
+  --star-red: #d62828;   /* lone star red — urgent only */
+
+  /* --- Status ----------------------------------------------------------- */
+  --ok-500: #16a34a;
+  --ok-bg: #dcfce7;
+  --warn-500: #f59e0b;
+  --warn-bg: #fef3c7;
+  --danger-500: #ef4444;
+  --danger-bg: #fee2e2;
+  --info-500: #0ea5e9;
+  --info-bg: #e0f2fe;
+
+  /* --- Surfaces (light) ------------------------------------------------- */
+  --bg: #f5f6fb;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f2f4f9;
+  --surface-3: #e8ebf3;
+  --surface-inverse: #12172a;
+  --scrim: rgba(12, 16, 32, 0.48);
+
+  --text: #10152a;
+  --text-2: #4a5372;
+  --text-3: #7b839f;
+  --text-on-brand: #ffffff;
+
+  --border: #e3e7f0;
+  --border-strong: #cdd4e4;
+
+  /* --- Gradients --------------------------------------------------------- */
+  --grad-brand: linear-gradient(135deg, var(--brand-600) 0%, var(--violet-600) 100%);
+  --grad-accent: linear-gradient(135deg, var(--accent-500) 0%, #ff5470 100%);
+  --grad-dawn: linear-gradient(140deg, #3563ef 0%, #7c3aed 55%, #ff7a1a 130%);
+
+  /* --- Typography -------------------------------------------------------- */
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-num: ui-rounded, var(--font);
+
+  --fs-xs: 0.6875rem;   /* 11 */
+  --fs-sm: 0.8125rem;   /* 13 */
+  --fs-md: 0.9375rem;   /* 15 */
+  --fs-base: 1rem;      /* 16 — inputs stay >=16 so iOS never zooms */
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.125rem;
+
+  --lh-tight: 1.15;
+  --lh-snug: 1.35;
+  --lh-normal: 1.55;
+
+  /* --- Space (4pt grid) -------------------------------------------------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* --- Radii ------------------------------------------------------------- */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-2xl: 28px;
+  --r-full: 999px;
+
+  /* --- Elevation --------------------------------------------------------- */
+  --sh-1: 0 1px 2px rgba(16, 21, 42, 0.06), 0 1px 3px rgba(16, 21, 42, 0.04);
+  --sh-2: 0 2px 6px rgba(16, 21, 42, 0.07), 0 6px 16px rgba(16, 21, 42, 0.06);
+  --sh-3: 0 8px 24px rgba(16, 21, 42, 0.1), 0 2px 8px rgba(16, 21, 42, 0.06);
+  --sh-4: 0 18px 48px rgba(16, 21, 42, 0.16);
+  --sh-brand: 0 8px 22px rgba(29, 79, 216, 0.28);
+  --sh-accent: 0 8px 22px rgba(255, 122, 26, 0.3);
+
+  /* --- Motion ------------------------------------------------------------ */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --t-fast: 130ms;
+  --t-med: 220ms;
+  --t-slow: 360ms;
+
+  /* --- Layout ------------------------------------------------------------ */
+  --app-max: 480px;          /* phone-width canvas, centred on desktop */
+  --appbar-h: 56px;
+  --tabbar-h: 62px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --z-appbar: 40;
+  --z-tabbar: 45;
+  --z-sheet: 60;
+  --z-toast: 80;
+}
+
+/* --- Dark theme ---------------------------------------------------------- */
+:root[data-theme='dark'] {
+  --bg: #080b17;
+  --bg-elevated: #111729;
+  --surface: #131a2e;
+  --surface-2: #1a2238;
+  --surface-3: #232c46;
+  --surface-inverse: #eef1f8;
+  --scrim: rgba(2, 4, 10, 0.66);
+
+  --text: #eef1f8;
+  --text-2: #a8b1cc;
+  --text-3: #78829f;
+
+  --border: #232c46;
+  --border-strong: #333e5e;
+
+  --brand-50: #141d3a;
+  --brand-100: #17224a;
+
+  --ok-bg: #10331f;
+  --warn-bg: #3a2a08;
+  --danger-bg: #3b1414;
+  --info-bg: #0b2b3f;
+
+  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh-2: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --sh-3: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --sh-4: 0 20px 52px rgba(0, 0, 0, 0.6);
+  --sh-brand: 0 8px 24px rgba(53, 99, 239, 0.35);
+  --sh-accent: 0 8px 24px rgba(255, 122, 26, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #080b17;
+    --bg-elevated: #111729;
+    --surface: #131a2e;
+    --surface-2: #1a2238;
+    --surface-3: #232c46;
+    --surface-inverse: #eef1f8;
+    --scrim: rgba(2, 4, 10, 0.66);
+    --text: #eef1f8;
+    --text-2: #a8b1cc;
+    --text-3: #78829f;
+    --border: #232c46;
+    --border-strong: #333e5e;
+    --brand-50: #141d3a;
+    --brand-100: #17224a;
+    --ok-bg: #10331f;
+    --warn-bg: #3a2a08;
+    --danger-bg: #3b1414;
+    --info-bg: #0b2b3f;
+    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sh-2: 0 2px 8px rgba(0, 0, 0, 0.45);
+    --sh-3: 0 10px 28px rgba(0, 0, 0, 0.5);
+    --sh-4: 0 20px 52px rgba(0, 0, 0, 0.6);
+  }
+}

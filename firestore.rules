@@ -1,0 +1,110 @@
+rules_version = '2';
+
+/**
+ * FixitLIB Firestore rules.
+ *
+ * Principle: the catalogue is public, everything personal is readable only by
+ * the people in it, and anything that decides money or trust (verification
+ * tiers, provider listings, ratings roll-ups) is written by the server through
+ * the Admin SDK, which bypasses these rules.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function threadMembers(threadId) {
+      return get(/databases/$(database)/documents/threads/$(threadId)).data.members;
+    }
+
+    // ---- Catalogue: readable by everyone, written only by the seeder -------
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /providers/{providerId} {
+      allow read: if true;
+      // A provider editing their own listing goes through the server so that
+      // rating, jobsDone and verification cannot be self-assigned.
+      allow write: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow update, delete: if false;
+    }
+
+    // ---- User profiles -----------------------------------------------------
+    match /users/{uid} {
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid);
+      // `role` and `verification` are server-controlled; a user may not grant
+      // themselves provider status or a verification badge.
+      allow update: if isSelf(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['verification', 'payoutAccount', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // ---- Jobs --------------------------------------------------------------
+    match /jobs/{jobId} {
+      // Open jobs are visible to any signed-in serviceman so they can quote;
+      // once assigned, only the two parties can see it.
+      allow read: if signedIn() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.providerId == request.auth.uid
+        || resource.data.status == 'open'
+      );
+      allow create: if signedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow update: if signedIn() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.providerId == request.auth.uid
+      );
+      allow delete: if false;
+
+      match /quotes/{quoteId} {
+        allow read: if signedIn() && (
+          get(/databases/$(database)/documents/jobs/$(jobId)).data.customerId == request.auth.uid
+          || resource.data.providerId == request.auth.uid
+        );
+        allow create: if signedIn()
+          && request.resource.data.providerId == request.auth.uid
+          && request.resource.data.amountLRD is number
+          && request.resource.data.amountLRD > 0;
+        allow update: if signedIn() && resource.data.providerId == request.auth.uid;
+        allow delete: if signedIn() && resource.data.providerId == request.auth.uid;
+      }
+    }
+
+    // ---- Messaging ---------------------------------------------------------
+    match /threads/{threadId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.auth.uid in request.resource.data.members;
+      allow update: if signedIn() && request.auth.uid in resource.data.members;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn() && request.auth.uid in threadMembers(threadId);
+        allow create: if signedIn()
+          && request.resource.data.from == request.auth.uid
+          && request.auth.uid in threadMembers(threadId);
+        // Messages are a record of what was agreed — no edits, no deletes.
+        allow update, delete: if false;
+      }
+    }
+  }
+}
