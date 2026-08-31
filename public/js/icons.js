@@ -72,7 +72,6 @@ const P = {
   award: '<circle cx="12" cy="9" r="5.5"/><path d="m8.5 13.5-1.5 8 5-2.5 5 2.5-1.5-8"/>',
   trending: '<path d="m3 16 5.5-5.5 3.5 3.5L21 5"/><path d="M15 5h6v6"/>',
   flame: '<path d="M12 22a6 6 0 0 0 6-6c0-4-4-5.5-4-9 0 0-3 1.5-3 5 0 1.4-1 2-1.6 1.2A3.6 3.6 0 0 1 8.8 11 7.4 7.4 0 0 0 6 16a6 6 0 0 0 6 6Z"/>',
-  google: '', // rendered separately — it is the only multi-colour mark
   filter: '<path d="M3 5.5h18l-7 8v6l-4-2v-4z"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
   copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 5.5v-1a1 1 0 0 0-1-1h-10a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>',
@@ -82,21 +81,12 @@ const P = {
     '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 13h2.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM20 13h-2.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1H19a1 1 0 0 0 1-1z"/><path d="M18 19v.5a2.5 2.5 0 0 1-2.5 2.5H13"/>',
 }
 
-/** Google's mark keeps its own colours; it must not inherit currentColor. */
-const GOOGLE_MARK = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-  <path fill="#4285F4" d="M21.6 12.23c0-.7-.06-1.4-.18-2.06H12v3.9h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.74 2.98-4.3 2.98-7.36Z"/>
-  <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.42l-3.24-2.5c-.9.6-2.04.96-3.38.96-2.6 0-4.8-1.75-5.6-4.11H3.06v2.58A10 10 0 0 0 12 22Z"/>
-  <path fill="#FBBC05" d="M6.4 13.93a6 6 0 0 1 0-3.85V7.5H3.06a10 10 0 0 0 0 9l3.34-2.57Z"/>
-  <path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87C16.95 2.98 14.7 2 12 2a10 10 0 0 0-8.94 5.5L6.4 10.07C7.2 7.72 9.4 5.98 12 5.98Z"/>
-</svg>`
-
 /**
  * Returns an icon as an SVG string.
  * @param {string} name key in the set
  * @param {{size?: number, fill?: boolean, cls?: string}} [opts]
  */
 export function icon(name, opts = {}) {
-  if (name === 'google') return GOOGLE_MARK
   const d = P[name]
   if (!d) return ''
   const { size, fill = false, cls = '' } = opts
