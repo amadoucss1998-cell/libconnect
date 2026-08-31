@@ -104,21 +104,91 @@ npm run emulators    # auth :9099, firestore :8080, storage :9199, UI :4000
 
 ---
 
-## Deploying
+## Deploying to Vercel
 
-**Vercel** (`api/index.ts` is the serverless entry, `public/` is served statically):
+The repo is configured for it: `vercel.json` sets the build, the static root,
+the function region, caching and security headers; `api/index.ts` is the
+serverless entry that hands Vercel the same Express app.
 
 ```bash
-npm run deploy
+npm i -g vercel
+vercel link          # first time only
+vercel --prod
 ```
 
-Set the `FIREBASE_*` variables in the Vercel project settings. `FIREBASE_SERVICE_ACCOUNT`
-(the service-account JSON as a single value) is only needed for `/api/me`.
+Static files are served from `public/` by Vercel's CDN. Only `/api/*` is
+rewritten to the function, so the app itself never pays for a cold start.
 
-**Firebase Hosting** works too — `firebase.json` is configured for it — but the
-`/api/*` routes then need Cloud Functions or a separate host.
+### 1. Environment variables
 
----
+In **Project → Settings → Environment Variables**, add the six web-config
+values from `.env.example` (Production, Preview and Development):
+
+| Variable | Where it comes from |
+| --- | --- |
+| `FIREBASE_API_KEY` | Firebase console → Project settings → Your apps → Web app |
+| `FIREBASE_AUTH_DOMAIN` | same |
+| `FIREBASE_PROJECT_ID` | same |
+| `FIREBASE_STORAGE_BUCKET` | same |
+| `FIREBASE_MESSAGING_SENDER_ID` | same |
+| `FIREBASE_APP_ID` | same |
+| `FIXITLIB_FX_RATE` | optional, defaults to `192` |
+| `FIREBASE_SERVICE_ACCOUNT` | optional — the service-account JSON as one value, only needed for `/api/me` |
+
+**If these are missing the deployment still builds and runs — in demo mode, on
+local device storage.** That is deliberate (a preview deploy works with no
+setup), but it means a misspelled variable degrades quietly instead of
+failing loudly. Check `https://your-app.vercel.app/api/health` after deploying:
+it must report `"mode": "firebase"`.
+
+### 2. Authorise the domain for Google sign-in
+
+Firebase console → **Authentication → Settings → Authorized domains** → add:
+
+- `your-app.vercel.app`
+- your custom domain, if you add one
+
+Without this, Google sign-in fails on the deployed site while working fine on
+localhost. It is the single most common thing to forget.
+
+### 3. Allow photo uploads from the browser
+
+Cloud Storage rejects cross-origin uploads until the bucket says otherwise.
+Edit the origins in `storage.cors.json` to match your domains, then:
+
+```bash
+gcloud storage buckets update gs://YOUR-BUCKET --cors-file=storage.cors.json
+```
+
+Skip this and photo sharing fails in production with an opaque CORS error
+while everything else works.
+
+### 4. Publish rules, indexes and the catalogue
+
+```bash
+npm run deploy:rules   # firestore rules + indexes + storage rules
+GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npm run seed
+```
+
+### Deployment checklist
+
+- [ ] Six `FIREBASE_*` variables set in Vercel
+- [ ] `/api/health` reports `"mode": "firebase"`
+- [ ] Vercel domain added to Firebase authorized domains
+- [ ] Bucket CORS updated for the deployed origin
+- [ ] Rules and indexes deployed, catalogue seeded
+- [ ] Google sign-in tested on the deployed URL, not just localhost
+- [ ] A photo sent in chat from a phone on mobile data
+
+### Notes on the Vercel config
+
+- **Region `cdg1` (Paris)** — the closest Vercel function region to Liberia. Static assets come from the global CDN regardless; this only affects `/api/*`.
+- **Caching** — `sw.js`, `index.html` and the manifest are `no-cache`; JS and CSS revalidate on every request (filenames are not content-hashed, so a long cache would strand users on an old build); SVGs cache for a day.
+- **Service worker** — it serves cached files first and refreshes in the background, so a returning user sees the previous build once, then the new one. To force an immediate update, bump `CACHE` in `public/sw.js` when you deploy.
+- **`framework: null`** — this is a plain static site plus one function, not a framework build. `npm run typecheck` runs as the build step so a type error fails the deploy rather than reaching production.
+
+Firebase Hosting also works (`firebase.json` is configured for it), but the
+`/api/*` routes would then need Cloud Functions or a separate host.
 
 ## Project structure
 
@@ -152,8 +222,11 @@ src/
   scripts/seed-firestore.ts
 
 api/index.ts             Vercel entry
+vercel.json              build, static root, function region, headers
+.vercelignore            what stays out of the deployment
 firestore.rules          who can read and write what
 storage.rules            photo upload limits
+storage.cors.json        origins allowed to upload photos from the browser
 ```
 
 Views only ever talk to `api` from `backend/index.js`, so neither adapter leaks

@@ -8,6 +8,7 @@
  */
 
 import express from 'express'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { verifyIdToken } from './firebase-admin.ts'
@@ -89,26 +90,40 @@ app.get('/api/me', async (req, res) => {
   }
 })
 
+/** An unmatched /api route is an API call, so it gets JSON, not Express's
+ *  default HTML error page. Registered before the static handler so it wins. */
+app.all('/api/*', (req, res) => {
+  res.status(404).json({ error: 'Not found', path: req.path })
+})
+
 /* --------------------------------------------------------------------------
-   Static app (local dev — on Vercel, /public is served by the platform)
+   Static app
    -------------------------------------------------------------------------- */
 
-app.use(
-  express.static(PUBLIC_DIR, {
-    setHeaders(res, filePath) {
-      // The shell must revalidate; hashed-free assets are small and change often.
-      if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
-        res.setHeader('cache-control', 'no-cache')
-      }
-    },
-  })
-)
+/**
+ * Only mounted when public/ is actually on disk. In the Vercel serverless
+ * bundle it is not — the platform serves those files from its CDN and only
+ * routes /api/* here — and sendFile on a missing directory would turn every
+ * stray request into a 500.
+ */
+if (fs.existsSync(PUBLIC_DIR)) {
+  app.use(
+    express.static(PUBLIC_DIR, {
+      setHeaders(res, filePath) {
+        // The shell and the service worker must revalidate every time, or a
+        // stale worker keeps serving an old build.
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+          res.setHeader('cache-control', 'no-cache')
+        }
+      },
+    })
+  )
 
-// Hash routing means every app URL is still `/`, so this only catches refreshes
-// of unknown paths.
-app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) return next()
-  res.sendFile(path.join(PUBLIC_DIR, 'index.html'))
-})
+  // Hash routing means every app URL is still `/`, so this only catches
+  // refreshes of unknown paths.
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(PUBLIC_DIR, 'index.html'))
+  })
+}
 
 export default app

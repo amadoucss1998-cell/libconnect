@@ -15,7 +15,7 @@
     "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage"
   },
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "keywords": [
     "marketplace",
