@@ -1,6 +1,7 @@
 /**
- * Thread list. Providers are looked up once and cached so each row can show a
- * name and face rather than an id.
+ * Thread list. Each thread arrives with the other party's name already on it,
+ * which matters because that party is a serviceman in one direction and a
+ * customer in the other.
  */
 
 import { h, ic, emptyState, skeletonCards } from '../ui.js'
@@ -17,9 +18,7 @@ export default async function messagesView() {
     h('div', { class: 'screen' }, list)
   )
 
-  const providerCache = new Map()
-
-  const unsub = api.chat.subscribeThreads(async (threads) => {
+  const unsub = api.chat.subscribeThreads((threads) => {
     if (!threads.length) {
       list.replaceChildren(
         emptyState({
@@ -32,16 +31,7 @@ export default async function messagesView() {
       return
     }
 
-    await Promise.all(
-      threads.map(async (t) => {
-        if (providerCache.has(t.providerId)) return
-        providerCache.set(t.providerId, await api.catalogue.provider(t.providerId).catch(() => null))
-      })
-    )
-
-    list.replaceChildren(
-      h('div', { class: 'list' }, ...threads.map((t) => threadRow(t, providerCache.get(t.providerId))))
-    )
+    list.replaceChildren(h('div', { class: 'list' }, ...threads.map((t) => threadRow(t))))
   })
 
   return { node, destroy: () => unsub?.() }

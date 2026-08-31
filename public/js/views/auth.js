@@ -18,21 +18,30 @@ export default async function authView() {
     'Continue with Google'
   )
 
-  googleBtn.addEventListener('click', async () => {
+  // OAuth needs a full-page redirect; the browser leaves and comes back signed in.
+  googleBtn.addEventListener('click', () => {
     haptic()
     googleBtn.disabled = true
-    googleBtn.textContent = 'Signing in…'
+    googleBtn.textContent = 'Taking you to Google…'
+    api.auth.signInWithGoogle()
+  })
+
+  /** Only offered when the server reports dev login is enabled. */
+  const devBtn = h(
+    'button',
+    { class: 'btn btn--block btn--ghost' },
+    'Sign in as a test user'
+  )
+  devBtn.addEventListener('click', async () => {
+    haptic()
+    const name = prompt('Test user name', 'Test User')
+    if (!name) return
+    devBtn.disabled = true
     try {
-      await api.auth.signInWithGoogle()
-      // A successful sign-in fires the auth listener in main.js, which routes on.
+      await api.auth.devSignIn(name)
     } catch (err) {
-      console.error(err)
-      toast(err?.message || 'Sign-in failed. Try again.', 'err')
-      googleBtn.disabled = false
-      googleBtn.replaceChildren(
-        h('span', { style: { display: 'contents' }, html: icon('google') }),
-        document.createTextNode('Continue with Google')
-      )
+      toast(err?.message || 'Could not sign in', 'err')
+      devBtn.disabled = false
     }
   })
 
@@ -67,7 +76,7 @@ export default async function authView() {
       perk('wallet', 'Pay how you pay', 'MTN Mobile Money, Orange Money or cash on completion')
     ),
 
-    h('div', { class: 'stack gap-2 mt-6' }, googleBtn),
+    h('div', { class: 'stack gap-2 mt-6' }, api.googleSignIn ? googleBtn : null, api.devLogin ? devBtn : null),
 
     h(
       'p',

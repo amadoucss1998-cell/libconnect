@@ -5,6 +5,7 @@ import app from './app.ts'
 const port = Number(process.env.PORT) || 3000
 
 app.listen(port, () => {
-  const mode = process.env.FIREBASE_API_KEY ? 'Firebase' : 'demo (no Firebase config)'
-  console.log(`FixitLIB running on http://localhost:${port} — backend: ${mode}`)
+  const db = process.env.TURSO_DATABASE_URL ? 'Turso' : 'local.db (no TURSO_DATABASE_URL set)'
+  const signIn = process.env.GOOGLE_CLIENT_ID ? 'Google' : 'dev login only'
+  console.log(`FixitLIB on http://localhost:${port} — database: ${db}, sign-in: ${signIn}`)
 })

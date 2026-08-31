@@ -221,7 +221,7 @@ export default async function jobView({ id }) {
               })
               if (!ok) return
               try {
-                await api.jobs.acceptQuote(job.id, q.id)
+                await api.jobs.acceptQuote(job.id, q.providerId)
                 haptic(20)
                 toast('Quote accepted — say hello to your serviceman', 'ok')
               } catch (err) {
@@ -373,13 +373,10 @@ export default async function jobView({ id }) {
             class: 'btn btn--primary btn--block',
             onclick: async () => {
               try {
-                // The review has to land before the job closes: once the
-                // status moves off the job, this is the only record of how
-                // the work actually went.
-                if (job.providerId) {
-                  await api.reviews.create(job, { rating: stars, text: note.value.trim() })
-                }
-                await api.jobs.update(job.id, { status: 'completed', completedAt: Date.now() })
+                // One call: the server writes the review and closes the job in
+                // the same batch, so a rating can never land without moving
+                // the serviceman's average.
+                await api.jobs.complete(job.id, { rating: stars, text: note.value.trim() })
                 s.close()
                 haptic(24)
                 toast('Job closed — thank you for rating', 'ok')

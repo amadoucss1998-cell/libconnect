@@ -8,3 +8,6 @@ dist
 service-account*.json
 .firebaserc
 .vercel-sim
+local.db
+local.db-journal
+.env.local-test

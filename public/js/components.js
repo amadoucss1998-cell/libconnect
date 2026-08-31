@@ -275,9 +275,9 @@ export function jobCard(job) {
    Threads
    ========================================================================== */
 
-export function threadRow(thread, provider) {
-  const last = thread.messages?.[thread.messages.length - 1]
-  const preview = thread.lastMessage || last?.text || (last?.photoURL ? '📷 Photo' : 'Say hello')
+export function threadRow(thread) {
+  const name = thread.otherName || 'Conversation'
+  const preview = thread.lastMessage || 'Say hello'
   return h(
     'button',
     {
@@ -287,20 +287,19 @@ export function threadRow(thread, provider) {
         navigate(`/chat/${thread.id}`)
       },
     },
-    avatar(provider || { id: thread.providerId, name: thread.providerName || '?' }),
+    avatar({ id: thread.providerId, name }),
     h(
       'span',
       { class: 'stack grow', style: { textAlign: 'left', minWidth: 0 } },
       h(
         'span',
         { class: 'row between gap-2' },
-        h('span', { class: 'strong truncate' }, provider?.name || thread.providerName || 'Serviceman'),
+        h('span', { class: 'strong truncate' }, name),
         h('span', { class: 'tiny dim' }, timeAgo(thread.updatedAt))
       ),
       h('span', { class: 'small dim truncate' }, preview),
       thread.jobTitle ? h('span', { class: 'tiny dim truncate' }, `Re: ${thread.jobTitle}`) : null
     ),
-    thread.unread ? h('span', { class: 'badge badge--brand' }, String(thread.unread)) : null
   )
 }
 

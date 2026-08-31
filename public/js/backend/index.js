@@ -1,42 +1,43 @@
 /**
- * Backend bootstrap — Firebase, or nothing.
+ * Backend bootstrap.
  *
- * There is no local fallback: an app that quietly runs on device storage
- * looks fine in testing and loses every customer's job the moment they open
- * it on another phone. If Firebase is not configured, boot fails loudly and
- * main.js shows the setup screen.
+ * One backend: this app's own API, over Turso. The client holds no database
+ * credentials — it has a session cookie and nothing else.
  */
+
+import * as impl from './api.js'
 
 export const api = {
   ready: false,
-  auth: null,
-  catalogue: null,
-  providers: null,
-  jobs: null,
-  chat: null,
-  photos: null,
-  profile: null,
-  favorites: null,
-  reviews: null,
+  googleSignIn: false,
+  devLogin: false,
+  auth: impl.auth,
+  catalogue: impl.catalogue,
+  providers: impl.providers,
+  jobs: impl.jobs,
+  chat: impl.chat,
+  photos: impl.photos,
+  profile: impl.profile,
+  favorites: impl.favorites,
+  reviews: impl.reviews,
 }
 
 export class NotConfiguredError extends Error {
-  constructor(missing) {
-    super('Firebase is not configured')
+  constructor(message, missing = []) {
+    super(message)
     this.name = 'NotConfiguredError'
     this.missing = missing
   }
 }
 
-const REQUIRED = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId']
-
 export async function initBackend() {
-  let config = {}
+  let config
   try {
     const res = await fetch('/api/config', { headers: { accept: 'application/json' } })
-    if (res.ok) config = await res.json()
+    if (!res.ok) throw new Error(`/api/config returned ${res.status}`)
+    config = await res.json()
   } catch (err) {
-    throw new NotConfiguredError(['could not reach /api/config'])
+    throw new NotConfiguredError('Could not reach the FixitLIB server. Is it running?')
   }
 
   if (config.fxRate) {
@@ -44,24 +45,18 @@ export async function initBackend() {
     FX.rate = config.fxRate
   }
 
-  const fb = config.firebase || {}
-  const missing = REQUIRED.filter((k) => !fb[k])
-  if (missing.length) throw new NotConfiguredError(missing)
+  if (!config.googleSignIn && !config.devLogin) {
+    throw new NotConfiguredError('No sign-in method is configured on the server', [
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+    ])
+  }
 
-  const impl = await import('./firebase.js')
-  await impl.init(fb, config.emulators)
+  api.googleSignIn = config.googleSignIn
+  api.devLogin = config.devLogin
+  api.ready = true
 
-  Object.assign(api, {
-    ready: true,
-    auth: impl.auth,
-    catalogue: impl.catalogue,
-    providers: impl.providers,
-    jobs: impl.jobs,
-    chat: impl.chat,
-    photos: impl.photos,
-    profile: impl.profile,
-    favorites: impl.favorites,
-    reviews: impl.reviews,
-  })
+  // Restores the session from the cookie before the first screen renders.
+  await impl.auth.refresh()
   return api
 }

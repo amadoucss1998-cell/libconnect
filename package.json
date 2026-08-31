@@ -9,10 +9,9 @@
     "start": "node --experimental-strip-types src/server.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "seed": "node --experimental-strip-types src/scripts/seed-firestore.ts",
-    "emulators": "firebase emulators:start",
+    "seed": "node --experimental-strip-types src/scripts/seed.ts",
     "deploy": "vercel deploy --prod",
-    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage"
+    "migrate": "node --experimental-strip-types src/scripts/migrate.ts"
   },
   "engines": {
     "node": "22.x"
@@ -26,7 +25,7 @@
   "license": "MIT",
   "dependencies": {
     "express": "^4.19.2",
-    "firebase-admin": "^13.0.0"
+    "@libsql/client": "^0.14.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

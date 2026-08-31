@@ -24,14 +24,17 @@ export default async function chatView({ id }) {
     return { node }
   }
 
-  const provider = await api.catalogue.provider(thread.providerId).catch(() => null)
+  // The other party is a serviceman one way round and a customer the other,
+  // so the name travels on the thread rather than being looked up.
+  const otherName = thread.otherName || 'Conversation'
+  const iAmCustomer = thread.customerId === state.user?.uid
   const log = h('div', { class: 'chat-log' })
 
   /* --- App bar with who you are talking to ------------------------------- */
   const bar = appbar({
     back: '/messages',
-    title: provider?.name || 'Serviceman',
-    subtitle: thread.jobTitle ? `Re: ${thread.jobTitle}` : provider?.headline,
+    title: otherName,
+    subtitle: thread.jobTitle ? `Re: ${thread.jobTitle}` : null,
     actions: [
       h(
         'button',
@@ -45,15 +48,17 @@ export default async function chatView({ id }) {
         },
         ic('phoneCall')
       ),
-      h(
-        'button',
-        {
-          class: 'icon-btn',
-          'aria-label': 'View profile',
-          onclick: () => navigate(`/provider/${thread.providerId}`),
-        },
-        ic('user')
-      ),
+      iAmCustomer
+        ? h(
+            'button',
+            {
+              class: 'icon-btn',
+              'aria-label': 'View profile',
+              onclick: () => navigate(`/provider/${thread.providerId}`),
+            },
+            ic('user')
+          )
+        : null,
     ],
   })
 
@@ -116,7 +121,7 @@ export default async function chatView({ id }) {
         nodes.push(h('span', { class: 'chat-day' }, day))
         lastDay = day
       }
-      const mine = m.from === 'me' || m.from === state.user?.uid
+      const mine = m.from === state.user?.uid
       const bubble = h('div', {
         class: `bubble ${mine ? 'bubble--me' : 'bubble--them'} ${m.photoURL ? 'bubble--photo' : ''} ${
           m.pending ? 'bubble__pending' : ''
@@ -144,7 +149,7 @@ export default async function chatView({ id }) {
           'div',
           { class: 'empty' },
           h('div', { class: 'empty__icon' }, ic('chat')),
-          h('h3', { class: 'h4' }, `Say hello to ${provider?.name || 'your serviceman'}`),
+          h('h3', { class: 'h4' }, `Say hello to ${otherName}`),
           h('p', { class: 'small dim' }, 'Describe the problem and send a photo — it saves a trip.')
         )
       )

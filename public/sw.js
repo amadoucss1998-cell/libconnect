@@ -23,6 +23,7 @@ const SHELL = [
   '/js/data/catalog.js',
   '/js/lib/image.js',
   '/js/backend/index.js',
+  '/js/backend/api.js',
 ]
 
 self.addEventListener('install', (event) => {

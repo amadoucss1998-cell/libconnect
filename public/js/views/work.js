@@ -7,7 +7,7 @@
 
 import {
   h, ic, haptic, toast, sheet, field, money, moneyAlt, agoPhrase,
-  emptyState, skeletonCards, lightbox, switchRow, badge,
+  emptyState, skeletonCards, lightbox, switchRow, badge, plural,
 } from '../ui.js'
 import { api } from '../backend/index.js'
 import { state } from '../state.js'
@@ -120,7 +120,7 @@ export default async function workView() {
   )
 
   node.append(
-    appbar({ title: 'Work', subtitle: `${me.area} · ${me.categories.length} trades` }),
+    appbar({ title: 'Work', subtitle: `${me.area} · ${plural(me.categories.length, 'trade')}` }),
     offlineBanner(),
     h(
       'div',

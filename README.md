@@ -7,8 +7,9 @@ technicians, electricians, plumbers, welders, solar installers, masons, AC
 engineers and more. Post a job, compare quotes, chat and share photos before
 anyone leaves their shop, agree the price, then pay by Mobile Money or cash.
 
-A mobile-first web app (installable as a PWA) on a Firebase backend — Google
-sign-in, realtime Firestore messaging and Cloud Storage photo sharing.
+A mobile-first web app (installable as a PWA) on Turso — Google sign-in,
+live messaging with photo sharing, and a two-sided marketplace where
+servicemen register, see open jobs and send quotes.
 
 ---
 
@@ -53,63 +54,56 @@ and Ganta.
 - Rating, jobs done and verification badges are server-controlled and cannot be self-assigned
 
 **Under the hood**
-- Firebase Auth (Google), Firestore realtime subscriptions, Cloud Storage
-- Security rules separating what a serviceman may edit about themselves from the fields that decide trust
-- Optimistic sends: a message appears immediately, greyed, until the server timestamp lands
+- Turso (libSQL) for everything: users, listings, jobs, quotes, messages, reviews and photos
+- Google sign-in over OAuth 2.0, with the session in a signed HttpOnly cookie — no token in the browser, no database credential near the client
+- Messages update by cursor poll rather than a socket; on an intermittent connection a dropped request just retries and the cursor means nothing is missed or repeated
+- Photos are compressed in the browser, then stored as JPEG blobs and served with an immutable cache header
 - Installable PWA with an offline shell and app shortcuts
-- Client-side photo compression before every upload
+
+---
 
 ## Running it
 
-FixitLIB requires Firebase. There is no local fallback — an app that quietly
-runs on device storage looks fine in testing and loses every customer's job
-the moment they open it on another phone. Without configuration the app shows
-a setup screen naming exactly what is missing.
-
 ```bash
 npm install
-cp .env.example .env     # fill in the six FIREBASE_ values
-npm run dev              # http://localhost:3000
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # SESSION_SECRET
+npm run seed        # writes the 16 trades
+npm run dev         # http://localhost:3000
 ```
 
-### Setting up the Firebase project
+With no `TURSO_DATABASE_URL` the app uses a local `local.db` SQLite file, and
+`ALLOW_DEV_LOGIN=1` gives you a "Sign in as a test user" button so you can walk
+the whole app without Google credentials. Both are refused in production.
 
-1. Create a project at [console.firebase.google.com](https://console.firebase.google.com).
-2. **Authentication** → Sign-in method → enable **Google**.
-3. **Firestore Database** → create in production mode.
-4. **Storage** → get started.
-5. Add a **Web app** and copy its config into `.env`.
-6. Publish the rules and indexes:
+To exercise the marketplace, sign in as two test users in two browser
+profiles: register one as a serviceman, post a job as the other.
 
-   ```bash
-   cp .firebaserc.example .firebaserc   # set your project id
-   npm run deploy:rules
-   ```
-
-7. Seed the trades:
-
-   ```bash
-   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npm run seed
-   ```
-
-   This writes the 16 trade categories and nothing else. **The database ships
-   with no servicemen in it** — they appear when real people register through
-   the app (Profile → Register as a serviceman). Register one account as a
-   serviceman and another as a customer to walk the full loop.
-
-8. Check `/api/health` reports `"status": "ok"`.
-
-### Emulators
+### Connecting Turso
 
 ```bash
-npm run emulators                               # auth :9099, firestore :8080, storage :9199
-FIREBASE_EMULATORS=1 npm run dev                # point the app at them
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
-  FIREBASE_PROJECT_ID=demo-fixitlib npm run seed
+turso db create fixitlib
+turso db show fixitlib --url          # → TURSO_DATABASE_URL
+turso db tokens create fixitlib       # → TURSO_AUTH_TOKEN
+npm run seed                          # applies the schema and the trades
 ```
 
-`FIREBASE_EMULATORS=1` is the only thing that connects the client to a local
-database, and it is never set in production.
+The schema is applied automatically on the first request of each process, so
+there is no separate migration step on deploy. `npm run migrate` does it on
+demand.
+
+### Google sign-in
+
+Google Cloud console → **APIs & Services → Credentials → Create OAuth client ID
+→ Web application**. Add both callbacks under *Authorized redirect URIs*:
+
+```
+http://localhost:3000/api/auth/callback
+https://your-app.vercel.app/api/auth/callback
+```
+
+Put the client id and secret in `.env`. Until you do, the app runs on dev
+login locally and refuses to start in production.
 
 ## Deploying to Vercel
 
@@ -128,89 +122,56 @@ rewritten to the function, so the app itself never pays for a cold start.
 
 ### 1. Environment variables
 
-In **Project → Settings → Environment Variables**, add the six web-config
-values from `.env.example` (Production, Preview and Development):
+In **Project → Settings → Environment Variables**:
 
-| Variable | Where it comes from |
+| Variable | Notes |
 | --- | --- |
-| `FIREBASE_API_KEY` | Firebase console → Project settings → Your apps → Web app |
-| `FIREBASE_AUTH_DOMAIN` | same |
-| `FIREBASE_PROJECT_ID` | same |
-| `FIREBASE_STORAGE_BUCKET` | same |
-| `FIREBASE_MESSAGING_SENDER_ID` | same |
-| `FIREBASE_APP_ID` | same |
-| `FIXITLIB_FX_RATE` | optional, defaults to `192` |
-| `FIREBASE_SERVICE_ACCOUNT` | optional — the service-account JSON as one value, only needed for `/api/me` |
+| `TURSO_DATABASE_URL` | `libsql://…` from `turso db show` |
+| `TURSO_AUTH_TOKEN` | **Secret.** `turso db tokens create` |
+| `SESSION_SECRET` | **Secret.** 32 random bytes; signs the session cookie |
+| `GOOGLE_CLIENT_ID` | OAuth web client |
+| `GOOGLE_CLIENT_SECRET` | **Secret.** |
+| `FIXITLIB_FX_RATE` | Optional, defaults to `192` |
 
-**If any of these are missing the app will not start** — it shows a setup
-screen naming the missing keys, and `/api/health` returns 503. That is
-deliberate: a marketplace that silently falls back to device storage is worse
-than one that refuses to open. Check `https://your-app.vercel.app/api/health`
-after deploying; it must report `"status": "ok"`.
+Do **not** set `ALLOW_DEV_LOGIN` in production — the server refuses it on
+Vercel regardless, but leaving it out avoids the question.
 
-### 2. Authorise the domain for Google sign-in
+Missing `TURSO_DATABASE_URL` fails the deploy loudly rather than silently
+writing to a serverless filesystem that is discarded between requests.
+`/api/health` returns 503 with the list of what is missing.
 
-Firebase console → **Authentication → Settings → Authorized domains** → add:
+### 2. Authorise the callback URL
 
-- `your-app.vercel.app`
-- your custom domain, if you add one
-
-Without this, Google sign-in fails on the deployed site while working fine on
-localhost. It is the single most common thing to forget.
-
-### 3. Allow photo uploads from the browser
-
-Cloud Storage rejects cross-origin uploads until the bucket says otherwise.
-Edit the origins in `storage.cors.json` to match your domains, then:
-
-```bash
-gcloud storage buckets update gs://YOUR-BUCKET --cors-file=storage.cors.json
-```
-
-Skip this and photo sharing fails in production with an opaque CORS error
-while everything else works.
-
-### 4. Publish rules, indexes and the trades
-
-```bash
-npm run deploy:rules   # firestore rules + indexes + storage rules
-GOOGLE_APPLICATION_CREDENTIALS=./service-account.json npm run seed
-```
-
-The seed writes the trade categories only. Your first servicemen are real
-people registering through the app.
+Add `https://your-app.vercel.app/api/auth/callback` to the OAuth client's
+authorized redirect URIs. Without it Google sign-in fails on the deployed site
+while working fine on localhost — the most common thing to forget.
 
 ### Deployment checklist
 
-- [ ] Six `FIREBASE_*` variables set in Vercel
-- [ ] `/api/health` reports `"mode": "firebase"`
-- [ ] Vercel domain added to Firebase authorized domains
-- [ ] Bucket CORS updated for the deployed origin
-- [ ] Rules and indexes deployed, trades seeded
-- [ ] One account registered as a serviceman, so browse is not empty
+- [ ] Turso URL and token set in Vercel
+- [ ] `SESSION_SECRET` set to something random
+- [ ] Google client id and secret set
+- [ ] Deployed callback URL added to the OAuth client
+- [ ] `/api/health` reports `"status": "ok"`
+- [ ] `npm run seed` run against the production database
 - [ ] Google sign-in tested on the deployed URL, not just localhost
-- [ ] A photo sent in chat from a phone on mobile data
+- [ ] One account registered as a serviceman, so browse is not empty
 
 ### Notes on the Vercel config
 
-- **Region `cdg1` (Paris)** — the closest Vercel function region to Liberia. Static assets come from the global CDN regardless; this only affects `/api/*`.
-- **Caching** — `sw.js`, `index.html` and the manifest are `no-cache`; JS and CSS revalidate on every request (filenames are not content-hashed, so a long cache would strand users on an old build); SVGs cache for a day.
-- **Service worker** — it serves cached files first and refreshes in the background, so a returning user sees the previous build once, then the new one. To force an immediate update, bump `CACHE` in `public/sw.js` when you deploy.
-- **`framework: null`** — this is a plain static site plus one function, not a framework build. `npm run typecheck` runs as the build step so a type error fails the deploy rather than reaching production.
+- **Region `iad1`.** The function is deliberately placed next to the database, not next to the user. A request makes several queries, so a serviceman in Monrovia is better served by one slower hop to a function sitting beside the Turso instance in `aws-us-east-1` than by a nearby function making five Atlantic round trips per request. If you move the database, move this too.
+- **Caching.** `sw.js`, `index.html` and the manifest revalidate always; JS and CSS revalidate per request (filenames are not content-hashed); photos are immutable and cached for a year.
+- **`framework: null`.** A static site plus one function. `npm run typecheck` is the build step, so a type error fails the deploy rather than reaching production.
 
-Firebase Hosting also works (`firebase.json` is configured for it), but the
-`/api/*` routes would then need Cloud Functions or a separate host.
+---
 
 ## Project structure
 
 ```
 public/                  the app — no build step, plain ES modules
   index.html             shell, with a skeleton for the first paint
-  manifest.webmanifest   PWA manifest and shortcuts
   sw.js                  offline shell cache
-  styles/
-    tokens.css           colour, type, spacing, elevation, motion — light + dark
-    app.css              components
+  styles/                tokens.css (colour, type, spacing, motion) + app.css
   js/
     main.js              boot, auth gate, tab bar
     router.js            hash router
@@ -219,54 +180,56 @@ public/                  the app — no build step, plain ES modules
     components.js        provider cards, job cards, app bar, badges
     icons.js             inline icon set
     lib/image.js         client-side compression and the photo picker
-    backend/
-      index.js           boots Firebase, or fails loudly
-      firebase.js        Auth + Firestore + Storage
     data/catalog.js      trades, areas, languages, payment methods
-    views/               one module per screen (register.js and work.js are
-                         the serviceman side)
+    backend/
+      index.js           boots, or shows the setup screen
+      api.js             REST client and the polling helper
+    views/               one module per screen; register.js and work.js are
+                         the serviceman side
 
 src/
-  app.ts                 Express: /api/config, /api/health, /api/me, static
-  firebase-admin.ts      lazily loaded Admin SDK (optional)
+  app.ts                 Express: pipeline, auth routes, API, static
+  db.ts                  libSQL client and the schema
+  auth.ts                Google OAuth and signed session cookies
+  routes/
+    catalog.ts           trades, listings, reviews, profile, favourites
+    jobs.ts              jobs, the serviceman feed, quotes, completion
+    chat.ts              threads and cursor-polled messages
+    photos.ts            upload and serve
+  scripts/               migrate.ts, seed.ts
   server.ts              local dev entry
-  scripts/seed-firestore.ts
 
 api/index.ts             Vercel entry
-vercel.json              build, static root, function region, headers
-.vercelignore            what stays out of the deployment
-firestore.rules          who can read and write what
-storage.rules            photo upload limits
-storage.cors.json        origins allowed to upload photos from the browser
+vercel.json              build, static root, region, headers
 ```
 
-Views only ever talk to `api` from `backend/index.js`, so no Firebase call
-leaks into a screen.
+Views only ever talk to `api` from `backend/index.js`, so no HTTP detail leaks
+into a screen.
 
 ### Data model
 
-| Collection | Contents |
+| Table | Contents |
 | --- | --- |
-| `categories` | The 16 trades. Seeded by the server, read-only to clients |
-| `providers/{uid}` | A serviceman's listing, keyed by their own uid. They edit their details; `verification`, `ratingSum`, `reviewCount` and `jobsDone` are locked away from them |
-| `users/{uid}` | Profile, area, favourites, role |
-| `jobs/{jobId}` | A posted job. Readable by the customer, the assigned serviceman, or any signed-in user while `status == 'open'` so quotes can come in |
-| `jobs/{jobId}/quotes/{uid}` | One quote per serviceman — the document id is their uid, so a second quote is an update, not a duplicate |
-| `reviews/{jobId}__{authorId}` | Written when a customer closes a job; the id makes a second review for the same job impossible |
-| `threads/{threadId}` | Members, job reference, last message |
-| `threads/{threadId}/messages/{msgId}` | Immutable — messages are the record of what was agreed |
+| `users` | One row per Google account. `role` flips to `provider` on registration |
+| `categories` | The 16 trades. Seeded; read-only to clients |
+| `providers` | A listing keyed by the owner's user id. They edit their details; `rating_sum`, `review_count`, `jobs_done` and the `verified_*` flags are only ever written by the server |
+| `provider_categories` | Which trades a serviceman works in — what the job feed matches on |
+| `jobs`, `job_photos` | A posted job. Visible to its customer, its assigned serviceman, or any signed-in serviceman while open |
+| `quotes` | Primary key `(job_id, provider_id)`, so one serviceman cannot quote twice |
+| `threads`, `messages` | Conversations. Messages are append-only |
+| `reviews` | Id is `<job>__<author>`, so a job can be reviewed once |
+| `photos` | Compressed JPEG bytes, served from `/api/photos/<id>` |
 
-Provider listings are keyed by uid on purpose: it is what lets a customer and
-a serviceman share a chat thread and what makes a quote traceable to a real
-account.
+Listings are keyed by user id on purpose: it is what lets a customer and a
+serviceman share a thread and makes a quote traceable to a real account.
 
 ---
 
 ## Notes
 
-- The Firebase **web config is public by design**; it identifies the project and grants nothing. Access is enforced by the rules in this repo. The service account is the secret, and it is gitignored.
-- **Ratings are incremented from the client.** When a customer closes a job, their review updates the serviceman's running totals directly, and the rules can only check that the caller is signed in and touched no other field. Move that increment into a Cloud Function before the app has users worth cheating for.
+- **Authorisation is server-side.** Every route checks the session against the row it is about to read or write. The browser holds a cookie and nothing else — there is no database credential in the client, so there are no rules to get wrong.
+- **Ratings move with the review.** Closing a job writes the review and updates the serviceman's totals in one batch, so a rating cannot land without changing the average.
+- **Messaging is polling, not push.** Three seconds inside an open conversation, ten for lists, paused while the tab is hidden and caught up the moment it returns. If you outgrow it, the cursor API is already the right shape for server-sent events.
+- **Photos are database blobs.** Simple, one service, and fine at this size. Nothing outside `routes/photos.ts` knows where the bytes live, so swapping in Vercel Blob or S3 later is a single-file change.
 - **Payments are not integrated.** MTN Mobile Money, Orange Money and cash are recorded as the agreed method; no money moves through the app.
-- **Verification badges are server-only.** Nothing in the app sets them yet — award them from the Admin SDK or a console until there is an admin screen.
-- The Firebase SDK version is pinned in `public/js/backend/firebase.js`. Bump it deliberately; an unpinned gstatic URL is a silent 404 waiting to happen.
-- `npm run typecheck` type-checks the server; the client is plain JS by design, so it stays inspectable on a phone with no toolchain.
+- **Verification badges are server-only.** Nothing in the app sets them yet — set the `verified_*` columns directly until there is an admin screen.
