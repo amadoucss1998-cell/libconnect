@@ -93,6 +93,14 @@ ul { margin: 0; padding: 0; list-style: none; }
   -webkit-backdrop-filter: none;
 }
 
+/* Once content scrolls under it, a transparent bar has to become opaque or
+   the page reads straight through the back button. */
+.appbar--transparent[data-scrolled='true'] {
+  background: color-mix(in srgb, var(--bg-elevated) 82%, transparent);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+}
+
 .appbar__inner {
   height: var(--appbar-h);
   display: flex;
@@ -896,6 +904,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   line-height: 1.25;
   text-align: left;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.62));
+  /* One line on the tile — the full caption is shown when it is opened. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .photo__remove {
   position: absolute;
