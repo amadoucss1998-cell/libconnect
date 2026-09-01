@@ -11,10 +11,10 @@
  */
 
 import { raw } from 'express'
-import { Router } from '../http.ts'
+import { Router } from '../http.js'
 import crypto from 'node:crypto'
-import { one, run } from '../db.ts'
-import { requireUser } from '../auth.ts'
+import { one, run } from '../db.js'
+import { requireUser } from '../auth.js'
 
 export const photosRouter = Router()
 

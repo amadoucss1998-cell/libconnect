@@ -1,11 +1,15 @@
 /**
  * Vercel serverless entry.
  *
- * The app is imported lazily inside the handler rather than at module scope.
- * If it throws while starting — a bad import, a missing binding, a broken
- * environment — Vercel's own page says only FUNCTION_INVOCATION_FAILED, and
- * the real reason is buried in the function logs. Catching it here turns that
- * into a readable JSON response at whatever URL was requested.
+ * Imports the COMPILED server from dist/, not the TypeScript source. Vercel
+ * transpiles this file but does not compile the rest of the project, so a
+ * relative import of a .ts file resolves to nothing at runtime — that is
+ * exactly the ERR_MODULE_NOT_FOUND this deployment hit. `npm run build`
+ * produces dist/ during the Vercel build, and the tracer follows the plain
+ * JavaScript from here.
+ *
+ * The app is loaded lazily inside the handler so a failure while starting
+ * comes back as readable JSON rather than Vercel's generic crash page.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -15,7 +19,7 @@ type ExpressLike = (req: IncomingMessage, res: ServerResponse) => void
 let appPromise: Promise<ExpressLike> | null = null
 
 async function loadApp(): Promise<ExpressLike> {
-  const mod = await import('../src/app.ts')
+  const mod = await import('../dist/app.js')
   return mod.default as unknown as ExpressLike
 }
 
@@ -39,12 +43,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           error: 'FixitLIB failed to start',
           message: error?.message || String(err),
           name: error?.name,
-          // Enough to identify the failing module without leaking secrets.
           where: error?.stack?.split('\n').slice(0, 4).join(' | '),
           hint:
-            'Check the Vercel function logs for the full stack. Most often this is a' +
-            ' missing environment variable or a module that will not load on the' +
-            ' serverless runtime.',
+            'If this says a module cannot be found, the build did not produce dist/.' +
+            ' Check that the Vercel build command is `npm run build`.',
         },
         null,
         2

@@ -1,6 +1,6 @@
 /** Local development entry point. On Vercel, api/index.ts is used instead. */
 
-import app from './app.ts'
+import app from './app.js'
 
 const port = Number(process.env.PORT) || 3000
 

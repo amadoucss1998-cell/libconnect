@@ -1,8 +1,8 @@
 /** Trades, serviceman listings, reviews, favourites and the user's profile. */
 
-import { Router } from '../http.ts'
-import { all, one, run, batch } from '../db.ts'
-import { requireUser } from '../auth.ts'
+import { Router } from '../http.js'
+import { all, one, run, batch } from '../db.js'
+import { requireUser } from '../auth.js'
 
 export const catalogRouter = Router()
 

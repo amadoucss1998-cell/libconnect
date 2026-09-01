@@ -69,9 +69,15 @@ and Ganta.
 npm install
 cp .env.example .env
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # SESSION_SECRET
-npm run seed        # writes the 16 trades
+npm run seed        # compiles, applies the schema, writes the 16 trades
 npm run dev         # http://localhost:3000
 ```
+
+The server is TypeScript compiled to `dist/` by `tsc`; every script builds
+first. `api/index.ts` imports the compiled `dist/app.js`, **not** the source —
+Vercel transpiles the function entry but does not compile the rest of the
+project, so a relative import of a `.ts` file resolves to nothing at runtime.
+That is why the Vercel build command must stay `npm run build`.
 
 With no `TURSO_DATABASE_URL` the app uses a local `local.db` SQLite file, so a
 fresh clone runs with no account anywhere.

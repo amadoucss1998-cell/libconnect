@@ -11,13 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { migrate, isTurso } from './db.ts'
-import { attachUser, changePassword, clearSession, requireUser, signIn, signUp } from './auth.ts'
-import { asyncSafe } from './http.ts'
-import { catalogRouter } from './routes/catalog.ts'
-import { jobsRouter } from './routes/jobs.ts'
-import { chatRouter } from './routes/chat.ts'
-import { photosRouter } from './routes/photos.ts'
+import { migrate, isTurso } from './db.js'
+import { attachUser, changePassword, clearSession, requireUser, signIn, signUp } from './auth.js'
+import { asyncSafe } from './http.js'
+import { catalogRouter } from './routes/catalog.js'
+import { jobsRouter } from './routes/jobs.js'
+import { chatRouter } from './routes/chat.js'
+import { photosRouter } from './routes/photos.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC_DIR = path.join(__dirname, '..', 'public')

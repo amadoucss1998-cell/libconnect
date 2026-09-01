@@ -1,9 +1,9 @@
 /** Jobs, the serviceman's feed, quotes and reviews-on-completion. */
 
-import { Router } from '../http.ts'
+import { Router } from '../http.js'
 import crypto from 'node:crypto'
-import { all, one, run, batch } from '../db.ts'
-import { requireUser } from '../auth.ts'
+import { all, one, run, batch } from '../db.js'
+import { requireUser } from '../auth.js'
 
 export const jobsRouter = Router()
 

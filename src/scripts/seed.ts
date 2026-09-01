@@ -6,8 +6,15 @@
  * fabricated users in it.
  */
 
-import { migrate, batch, isTurso } from '../db.ts'
-import { CATEGORIES } from '../../public/js/data/catalog.js'
+import { migrate, batch, isTurso } from '../db.js'
+
+/**
+ * The browser and the seeder share one list of trades. It is loaded at runtime
+ * rather than imported, so `public/` stays out of the TypeScript program while
+ * remaining the single source of truth.
+ */
+const catalogUrl = new URL('../../public/js/data/catalog.js', import.meta.url).href
+const { CATEGORIES } = (await import(catalogUrl)) as { CATEGORIES: any[] }
 
 await migrate()
 

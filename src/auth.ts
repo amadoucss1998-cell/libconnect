@@ -13,7 +13,7 @@
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import type { Request, Response, NextFunction } from 'express'
-import { one, run } from './db.ts'
+import { one, run } from './db.js'
 
 const scrypt = promisify(crypto.scrypt) as (
   password: string,
