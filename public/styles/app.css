@@ -1373,3 +1373,31 @@ ul { margin: 0; padding: 0; list-style: none; }
    composer, which is exactly where the send button lives. */
 body.no-tabs .tabbar { display: none; }
 body.no-tabs .toast-host { bottom: calc(72px + var(--safe-bottom)); }
+
+/* ==========================================================================
+   Hooks for the web layout (web.css)
+   ========================================================================== */
+
+.steps-row { padding: 0 var(--s-4) var(--s-2); }
+
+/* The heading above the job feed is first in its group but not on the screen. */
+.work__main > .section { margin-top: var(--s-6); }
+
+@media not all and (min-width: 768px) {
+  /* Site chrome a phone has no room for. */
+  .web-only,
+  .inbox { display: none !important; }
+
+  /* Two groups that sit side by side on the web. On a phone they dissolve into
+     the single column around them, and order puts the pieces back in sequence. */
+  .split__main,
+  .split__side,
+  .split__late { display: contents; }
+  .split__late > * { order: 1; }
+
+  .profile__saved { order: 1; }
+  .profile__prefs { order: 2; }
+  .profile__listing { order: 3; }
+  .profile__support { order: 4; }
+  .profile__signout { order: 5; }
+}

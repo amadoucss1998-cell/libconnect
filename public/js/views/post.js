@@ -39,7 +39,7 @@ export default async function postView({ query }) {
   }
 
   let step = draft.categoryId ? 1 : 0
-  const node = h('div', {})
+  const node = h('div', { class: 'view--narrow view--post' })
   const body = h('div', { class: 'screen' })
   const fill = h('div', { class: 'steps__fill', style: { width: '33%' } })
   const stepLabel = h('span', { class: 'tiny dim', style: { flex: 'none' } }, 'Step 1 of 3')
@@ -51,7 +51,7 @@ export default async function postView({ query }) {
   })
   node.append(
     bar,
-    h('div', { class: 'row gap-3', style: { padding: '0 var(--s-4) var(--s-2)' } },
+    h('div', { class: 'row gap-3 steps-row' },
       h('span', { class: 'steps__bar' }, fill), stepLabel),
     body
   )
@@ -77,7 +77,7 @@ export default async function postView({ query }) {
      ====================================================================== */
 
   function stepTrade() {
-    const grid = h('div', { class: 'stack gap-2' })
+    const grid = h('div', { class: 'stack gap-2 option-grid' })
     const draw = () =>
       grid.replaceChildren(
         ...CATEGORIES.map((c) =>
@@ -244,7 +244,7 @@ export default async function postView({ query }) {
     })
     phone.addEventListener('input', () => (draft.phone = phone.value))
 
-    const urgencyWrap = h('div', { class: 'stack gap-2' })
+    const urgencyWrap = h('div', { class: 'stack gap-2 option-grid' })
     const drawUrgency = () =>
       urgencyWrap.replaceChildren(
         ...URGENCY.map((u) =>
@@ -282,7 +282,7 @@ export default async function postView({ query }) {
         : 'Optional — servicemen will quote against it'
     })
 
-    const payWrap = h('div', { class: 'stack gap-2' })
+    const payWrap = h('div', { class: 'stack gap-2 option-grid' })
     const drawPay = () =>
       payWrap.replaceChildren(
         ...PAYMENT_METHODS.map((p) =>

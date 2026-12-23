@@ -29,8 +29,8 @@ export default async function browseView({ query }) {
     sort: query.sort || 'rating',
   }
 
-  const node = h('div', {})
-  const results = h('div', { class: 'stack gap-3' }, [1, 2, 3, 4].map(() => providerCardSkeleton()))
+  const node = h('div', { class: 'view--browse' })
+  const results = h('div', { class: 'stack gap-3 card-grid' }, [1, 2, 3, 4].map(() => providerCardSkeleton()))
   const countLine = h('p', { class: 'small dim' }, 'Searching…')
 
   /* --- Search field lives in the app bar -------------------------------- */
@@ -126,8 +126,7 @@ export default async function browseView({ query }) {
             onclick: () => {
               haptic()
               clear()
-              renderActive()
-              load()
+              refresh()
             },
           },
           label,
@@ -146,13 +145,41 @@ export default async function browseView({ query }) {
     h('div', { class: 'mt-3 stack gap-2' }, activeRow, countLine),
     h('div', { class: 'mt-2' }, results)
   )
-  node.append(bar, screen)
+  // The web layout keeps the filters open beside the results and applies each
+  // change as it is made; a phone uses the sheet below.
+  const side = h('aside', { class: 'web-only filters', 'aria-label': 'Filters' })
+  node.append(bar, side, screen)
 
-  /* --- Filter sheet ------------------------------------------------------ */
-  function openFilters() {
-    haptic()
-    const draft = { ...filters }
+  const loadSoon = debounce(() => load(), 200)
+  const renderSide = () =>
+    side.replaceChildren(
+      h(
+        'div',
+        { class: 'row between' },
+        h('h2', { class: 'h3' }, 'Filters'),
+        h('button', { class: 'section__link', onclick: clearAll }, 'Clear all')
+      ),
+      filterFields(filters, () => {
+        renderActive()
+        loadSoon()
+      })
+    )
 
+  function clearAll() {
+    Object.assign(filters, { area: null, availableNow: false, verifiedOnly: false, maxRateLRD: null, sort: 'rating' })
+    refresh()
+  }
+
+  /** After a change made outside the side panel, which then has to catch up. */
+  function refresh() {
+    renderActive()
+    renderSide()
+    load()
+  }
+
+  /* --- Filter controls ---------------------------------------------------- */
+  /** Edits `draft` in place, calling `onChange` after each edit. */
+  function filterFields(draft, onChange = () => {}) {
     const sortWrap = h(
       'div',
       { class: 'stack gap-2' },
@@ -164,6 +191,7 @@ export default async function browseView({ query }) {
             draft.sort = s.id
             sortWrap.querySelectorAll('.option').forEach((o) => o.setAttribute('aria-pressed', 'false'))
             btn.setAttribute('aria-pressed', 'true')
+            onChange()
           },
         })
       )
@@ -175,7 +203,10 @@ export default async function browseView({ query }) {
       h('option', { value: '' }, 'Anywhere in Liberia'),
       ...AREAS.map((a) => h('option', { value: a, selected: draft.area === a }, a))
     )
-    areaSelect.addEventListener('change', () => (draft.area = areaSelect.value || null))
+    areaSelect.addEventListener('change', () => {
+      draft.area = areaSelect.value || null
+      onChange()
+    })
 
     const rate = h('input', {
       type: 'range',
@@ -189,6 +220,7 @@ export default async function browseView({ query }) {
     rate.addEventListener('input', () => {
       draft.maxRateLRD = Number(rate.value) >= 3000 ? null : Number(rate.value)
       rateLabel.textContent = rateText(draft.maxRateLRD)
+      onChange()
     })
 
     const toggles = h(
@@ -200,7 +232,10 @@ export default async function browseView({ query }) {
         iconName: 'bolt',
         hue: 42,
         checked: draft.availableNow,
-        onChange: (v) => (draft.availableNow = v),
+        onChange: (v) => {
+          draft.availableNow = v
+          onChange()
+        },
       }),
       switchRow({
         title: 'Verified only',
@@ -208,20 +243,31 @@ export default async function browseView({ query }) {
         iconName: 'shield',
         hue: 150,
         checked: draft.verifiedOnly,
-        onChange: (v) => (draft.verifiedOnly = v),
+        onChange: (v) => {
+          draft.verifiedOnly = v
+          onChange()
+        },
       })
     )
 
+    return h(
+      'div',
+      { class: 'stack gap-5' },
+      toggles,
+      field('Area', areaSelect),
+      h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Maximum hourly rate'), rate, rateLabel),
+      h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Sort by'), sortWrap)
+    )
+  }
+
+  /* --- Filter sheet ------------------------------------------------------ */
+  function openFilters() {
+    haptic()
+    const draft = { ...filters }
+
     const s = sheet({
       title: 'Filters',
-      body: h(
-        'div',
-        { class: 'stack gap-5' },
-        toggles,
-        field('Area', areaSelect),
-        h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Maximum hourly rate'), rate, rateLabel),
-        h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Sort by'), sortWrap)
-      ),
+      body: filterFields(draft),
       actions: [
         h(
           'button',
@@ -229,8 +275,7 @@ export default async function browseView({ query }) {
             class: 'btn btn--primary btn--block',
             onclick: () => {
               Object.assign(filters, draft)
-              renderActive()
-              load()
+              refresh()
               s.close()
             },
           },
@@ -241,15 +286,7 @@ export default async function browseView({ query }) {
           {
             class: 'btn btn--ghost btn--block',
             onclick: () => {
-              Object.assign(filters, {
-                area: null,
-                availableNow: false,
-                verifiedOnly: false,
-                maxRateLRD: null,
-                sort: 'rating',
-              })
-              renderActive()
-              load()
+              clearAll()
               s.close()
             },
           },
@@ -286,8 +323,7 @@ export default async function browseView({ query }) {
                     class: 'btn btn--outline',
                     onclick: () => {
                       Object.assign(filters, { area: null, availableNow: false, verifiedOnly: false, maxRateLRD: null })
-                      renderActive()
-                      load()
+                      refresh()
                     },
                   },
                   'Clear filters'
@@ -306,6 +342,6 @@ export default async function browseView({ query }) {
     }
   }
 
-  load()
+  refresh()
   return { node }
 }

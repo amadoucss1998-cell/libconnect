@@ -110,7 +110,7 @@
   --t-slow: 360ms;
 
   /* --- Layout ------------------------------------------------------------ */
-  --app-max: 480px;          /* phone-width canvas, centred on desktop */
+  --app-max: 480px;          /* phone-width canvas; web.css lifts it from 768px */
   --appbar-h: 56px;
   --tabbar-h: 62px;
   --safe-top: env(safe-area-inset-top, 0px);

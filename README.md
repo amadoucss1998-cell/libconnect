@@ -7,7 +7,7 @@ technicians, electricians, plumbers, welders, solar installers, masons, AC
 engineers and more. Post a job, compare quotes, chat and share photos before
 anyone leaves their shop, agree the price, then pay by Mobile Money or cash.
 
-A mobile-first web app (installable as a PWA) on Turso — accounts, live
+One web app for phones and computers (installable as a PWA) on Turso — accounts, live
 messaging with photo sharing, and a two-sided marketplace where servicemen
 register, see open jobs and send quotes.
 
@@ -175,8 +175,11 @@ public/                  the app — no build step, plain ES modules
   index.html             shell, with a skeleton for the first paint
   sw.js                  offline shell cache
   styles/                tokens.css (colour, type, spacing, motion) + app.css
+                         web.css: the computer/tablet layout, from 768px up
   js/
     main.js              boot, auth gate, tab bar
+    web.js               the 768px layout switch; keep in step with web.css
+    inbox.js             conversation list beside an open chat (web layout)
     router.js            hash router
     state.js             session + device preferences
     ui.js                hyperscript and shared primitives

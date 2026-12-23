@@ -7,9 +7,11 @@
 
 import { h, ic, haptic, toast } from './ui.js'
 import { icon } from './icons.js'
-import { state, setState, applyTheme } from './state.js'
+import { state, setState, subscribe, applyTheme } from './state.js'
 import { initBackend, api, NotConfiguredError } from './backend/index.js'
 import { route, mount, navigate, currentPath } from './router.js'
+import { brandMark } from './components.js'
+import { clearInbox } from './inbox.js'
 
 const TABS = [
   { path: '/', label: 'Home', icon: 'home' },
@@ -23,6 +25,7 @@ const appEl = document.getElementById('app')
 let outlet = null
 let tabbar = null
 let unsubUnread = null
+let unsubArea = null
 
 /* ==========================================================================
    Routes
@@ -51,6 +54,20 @@ function registerRoutes() {
 function buildTabbar() {
   const bar = h('nav', { class: 'tabbar', 'aria-label': 'Main' })
 
+  // Brand and alerts sit in each screen's app bar on a phone. The web layout
+  // turns this bar into the site header, so they live here instead.
+  const area = h('span', { class: 'appbar__sub' })
+  unsubArea?.()
+  unsubArea = subscribe((s) => (area.textContent = `${s.prefs.area}, Liberia`))
+  bar.append(
+    h(
+      'button',
+      { class: 'web-only nav__brand', 'aria-label': 'FixitLIB home', onclick: () => navigate('/') },
+      brandMark(),
+      h('span', { class: 'stack' }, h('span', { class: 'nav__name' }, 'FixitLIB'), area)
+    )
+  )
+
   for (const tab of TABS) {
     const btn = h(
       'button',
@@ -70,6 +87,14 @@ function buildTabbar() {
     )
     bar.append(btn)
   }
+
+  bar.append(
+    h(
+      'button',
+      { class: 'web-only icon-btn nav__alerts', 'aria-label': 'Notifications', onclick: () => navigate('/jobs') },
+      ic('bell')
+    )
+  )
   return bar
 }
 
@@ -77,7 +102,7 @@ function syncTabs() {
   const path = currentPath().split('?')[0]
   for (const btn of tabbar.querySelectorAll('.tab')) {
     const tabPath = btn.dataset.path
-    const active = tabPath === '/' ? path === '/' : path.startsWith(tabPath)
+    const active = tabPath === '/' ? path === '/' : path.startsWith(tabPath) || (tabPath === '/messages' && path.startsWith('/chat/'))
     if (active) btn.setAttribute('aria-current', 'page')
     else btn.removeAttribute('aria-current')
   }
@@ -103,15 +128,16 @@ function watchUnread() {
 async function showAuth() {
   unsubUnread?.()
   unsubUnread = null
+  clearInbox()
   const { default: authView } = await import('./views/auth.js')
   const { node } = await authView()
   appEl.replaceChildren(node)
 }
 
 function showApp() {
-  outlet = h('div', { class: 'grow' })
+  outlet = h('div', { class: 'outlet grow' })
   tabbar = buildTabbar()
-  appEl.replaceChildren(outlet, tabbar)
+  appEl.replaceChildren(tabbar, outlet)
 
   document.addEventListener('route:changed', syncTabs)
   mount(outlet)
@@ -170,7 +196,7 @@ function showSetup(err) {
   appEl.replaceChildren(
     h(
       'div',
-      { class: 'screen', style: { paddingBottom: 'var(--s-6)' } },
+      { class: 'screen setup', style: { paddingBottom: 'var(--s-6)' } },
       h(
         'div',
         { class: 'hero mt-5', style: { padding: 'var(--s-6) var(--s-5)' } },

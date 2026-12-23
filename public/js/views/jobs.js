@@ -15,7 +15,7 @@ export default async function jobsView({ query }) {
   let jobs = null
 
   const node = h('div', {})
-  const list = h('div', { class: 'stack gap-3' }, skeletonCards(3))
+  const list = h('div', { class: 'stack gap-3 card-grid' }, skeletonCards(3))
 
   const segmented = h(
     'div',

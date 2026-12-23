@@ -10,6 +10,7 @@ import { CATEGORIES } from '../data/catalog.js'
 import { api } from '../backend/index.js'
 import { state } from '../state.js'
 import { navigate } from '../router.js'
+import { webLayout } from '../web.js'
 import {
   appbar,
   brandMark,
@@ -20,8 +21,8 @@ import {
 } from '../components.js'
 
 export default async function homeView() {
-  const node = h('div', {})
-  const body = h('div', { class: 'screen' })
+  const node = h('div', { class: 'view--home' })
+  const body = h('div', { class: 'screen home' })
 
   const bar = appbar({
     title: 'FixitLIB',
@@ -152,7 +153,7 @@ export default async function homeView() {
   )
 
   /* --- Top rated -------------------------------------------------------- */
-  const topList = h('div', { class: 'stack gap-3' }, [1, 2, 3].map(() => providerCardSkeleton()))
+  const topList = h('div', { class: 'stack gap-3 card-grid' }, [1, 2, 3].map(() => providerCardSkeleton()))
   const topSection = h(
     'section',
     {},
@@ -181,7 +182,7 @@ export default async function homeView() {
     )
   )
 
-  body.append(hero, h('div', { class: 'mt-4' }, searchBar), h('div', { class: 'mt-4' }, urgent), catSection, availableSection, topSection, promo)
+  body.append(hero, h('div', { class: 'mt-4 home__search' }, searchBar), h('div', { class: 'mt-4 home__urgent' }, urgent), catSection, availableSection, topSection, promo)
 
   /* --- Data ------------------------------------------------------------- */
   ;(async () => {
@@ -194,7 +195,7 @@ export default async function homeView() {
         ...available.slice(0, 8).map((p) => providerCard(p, { compact: true }))
       )
       if (!available.length) availableRow.append(h('p', { class: 'small dim' }, 'Nobody is marked available right now.'))
-      topList.replaceChildren(...top.slice(0, 5).map((p) => providerCard(p)))
+      topList.replaceChildren(...top.slice(0, webLayout.matches ? 6 : 5).map((p) => providerCard(p)))
     } catch (err) {
       console.error(err)
       topList.replaceChildren(h('p', { class: 'small dim' }, 'Could not load servicemen. Pull down to retry.'))

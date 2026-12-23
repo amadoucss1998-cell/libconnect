@@ -20,7 +20,7 @@ const STAGES = [
 ]
 
 export default async function jobView({ id }) {
-  const node = h('div', {})
+  const node = h('div', { class: 'view--job' })
   const body = h('div', { class: 'screen' }, skeletonCards(2))
   node.append(appbar({ title: 'Job', back: '/jobs' }), body)
 
@@ -149,7 +149,13 @@ export default async function jobView({ id }) {
     }
 
     body.replaceChildren(
-      h('div', { class: 'stack gap-5' }, header, photos, timeline, details, quotesSection)
+      // On a phone the two groups dissolve into one column; see .split in app.css.
+      h(
+        'div',
+        { class: 'stack gap-5 split' },
+        h('div', { class: 'split__main' }, header, photos, h('div', { class: 'split__late' }, quotesSection)),
+        h('div', { class: 'split__side' }, timeline, details)
+      )
     )
     body.style.paddingBottom = 'calc(var(--tabbar-h) + var(--safe-bottom) + 92px)'
 
