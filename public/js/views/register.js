@@ -32,7 +32,7 @@ export default async function registerView() {
     phone: existing?.phone || state.profile?.phone || '',
   }
 
-  const node = h('div', {})
+  const node = h('div', { class: 'view--narrow' })
   const body = h('div', { class: 'screen stack gap-5' })
   node.append(appbar({ title: existing ? 'Edit my listing' : 'Register as a serviceman', back: true }), body)
 

@@ -6,7 +6,7 @@
  * cached — stale auth or stale messages are worse than none.
  */
 
-const CACHE = 'fixitlib-v1'
+const CACHE = 'fixitlib-v2'
 const SHELL = [
   '/',
   '/index.html',
@@ -14,12 +14,15 @@ const SHELL = [
   '/icon.svg',
   '/styles/tokens.css',
   '/styles/app.css',
+  '/styles/web.css',
   '/js/main.js',
   '/js/ui.js',
   '/js/icons.js',
   '/js/router.js',
   '/js/state.js',
   '/js/components.js',
+  '/js/web.js',
+  '/js/inbox.js',
   '/js/data/catalog.js',
   '/js/lib/image.js',
   '/js/backend/index.js',

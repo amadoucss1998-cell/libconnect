@@ -12,7 +12,7 @@ import { api } from '../backend/index.js'
 export default async function authView() {
   let mode = 'signin' // 'signin' | 'signup'
 
-  const node = h('div', { class: 'screen', style: { paddingBottom: 'var(--s-6)' } })
+  const node = h('div', { class: 'screen auth', style: { paddingBottom: 'var(--s-6)' } })
   const formWrap = h('div', { class: 'stack gap-4 mt-5' })
 
   const segmented = h(
@@ -171,7 +171,7 @@ export default async function authView() {
   node.append(
     h(
       'div',
-      { class: 'hero', style: { padding: 'var(--s-6) var(--s-5)', marginTop: 'var(--s-5)' } },
+      { class: 'hero auth__hero', style: { padding: 'var(--s-6) var(--s-5)', marginTop: 'var(--s-5)' } },
       h('img', { src: '/icon.svg', alt: '', width: '52', height: '52', style: { borderRadius: '15px' } }),
       h('p', { class: 'hero__eyebrow mt-4' }, 'Liberia'),
       h('h1', { class: 'hero__title' }, 'Find a serviceman you can trust'),
@@ -181,18 +181,17 @@ export default async function authView() {
         'Generator men, electricians, plumbers, welders and more — rated, and ready across Monrovia and up-country.'
       )
     ),
-    segmented,
-    formWrap,
+    h('div', { class: 'auth__form' }, segmented, formWrap),
     h(
       'div',
-      { class: 'stack gap-4 mt-6' },
+      { class: 'stack gap-4 mt-6 auth__perks' },
       perk('money', 'Agree the price first', 'Quotes in Liberian Dollars or USD before anyone starts'),
       perk('chat', 'Talk before you book', 'Message and send photos so they arrive with the right parts'),
       perk('hammer', 'Or earn on FixitLIB', 'List your trade and get jobs in your area')
     ),
     h(
       'p',
-      { class: 'tiny dim mt-5', style: { textAlign: 'center' } },
+      { class: 'tiny dim mt-5 auth__terms', style: { textAlign: 'center' } },
       'By continuing you agree to the FixitLIB terms and privacy notice.'
     )
   )

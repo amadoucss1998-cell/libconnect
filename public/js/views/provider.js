@@ -67,6 +67,7 @@ export default async function providerView({ id }) {
     }
   })
 
+  node.className = 'view--provider'
   node.append(appbar({ back: true, transparent: true, actions: [shareBtn, favBtn] }))
 
   /* --- Header ------------------------------------------------------------ */

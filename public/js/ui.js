@@ -192,6 +192,14 @@ export function sheet({ title, body, actions = [], dismissible = true } = {}) {
     actions.length ? h('div', { class: 'stack gap-2 mt-5' }, actions) : null
   )
 
+  // A phone dismisses by swiping; a mouse needs something to click. Last in the
+  // panel so it does not take the opening focus from the first real control.
+  if (dismissible) {
+    panel.append(
+      h('button', { class: 'web-only icon-btn sheet__close', 'aria-label': 'Close', onclick: () => close() }, ic('x'))
+    )
+  }
+
   const scrim = h('div', { class: 'scrim' }, panel)
 
   const close = () => {

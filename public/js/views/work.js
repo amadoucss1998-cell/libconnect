@@ -124,11 +124,14 @@ export default async function workView() {
     offlineBanner(),
     h(
       'div',
-      { class: 'screen stack gap-4' },
-      header,
-      availability,
-      h('div', { class: 'section' }, h('h2', { class: 'h3' }, 'Open jobs'), countLine),
-      list
+      { class: 'screen stack gap-4 work' },
+      h('div', { class: 'work__side stack gap-4' }, header, availability),
+      h(
+        'div',
+        { class: 'work__main stack gap-4' },
+        h('div', { class: 'section' }, h('h2', { class: 'h3' }, 'Open jobs'), countLine),
+        list
+      )
     )
   )
 

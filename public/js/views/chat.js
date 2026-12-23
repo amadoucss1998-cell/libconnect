@@ -11,6 +11,7 @@ import { api } from '../backend/index.js'
 import { state } from '../state.js'
 import { navigate } from '../router.js'
 import { appbar, categoryById } from '../components.js'
+import { inboxPane } from '../inbox.js'
 
 export default async function chatView({ id }) {
   const thread = await api.chat.thread(id)
@@ -91,7 +92,9 @@ export default async function chatView({ id }) {
   const composer = h('div', { class: 'composer' }, photoBtn, input, sendBtn)
 
   const screen = h('div', { class: 'screen screen--chat' }, log, composer)
-  node.append(bar, screen)
+  const inbox = inboxPane(thread.id)
+  node.className = 'view--chat'
+  node.append(inbox.node, bar, screen)
 
   // The chat screen owns the viewport: the tab bar would sit on top of the
   // composer, so it is hidden for as long as this view is mounted.
@@ -205,6 +208,7 @@ export default async function chatView({ id }) {
     onShow: scrollToEnd,
     destroy: () => {
       unsub?.()
+      inbox.destroy()
       document.body.classList.remove('no-tabs')
     },
   }

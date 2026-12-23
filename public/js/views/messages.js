@@ -10,15 +10,21 @@ import { navigate } from '../router.js'
 import { appbar, threadRow, offlineBanner } from '../components.js'
 
 export default async function messagesView() {
-  const node = h('div', {})
+  const node = h('div', { class: 'view--messages' })
   const list = h('div', { class: 'stack gap-3' }, skeletonCards(3))
   node.append(
     appbar({ title: 'Messages' }),
     offlineBanner(),
-    h('div', { class: 'screen' }, list)
+    h('div', { class: 'screen' }, list),
+    h(
+      'div',
+      { class: 'web-only inbox-empty' },
+      emptyState({ iconName: 'chat', title: 'Pick a conversation', text: 'Your messages and photos open here.' })
+    )
   )
 
   const unsub = api.chat.subscribeThreads((threads) => {
+    node.classList.toggle('is-empty', !threads.length)
     if (!threads.length) {
       list.replaceChildren(
         emptyState({

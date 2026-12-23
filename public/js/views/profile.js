@@ -14,11 +14,13 @@ import { AREAS } from '../data/catalog.js'
 import { api } from '../backend/index.js'
 import { state, setPref, setState, applyTheme } from '../state.js'
 import { navigate } from '../router.js'
+import { webLayout } from '../web.js'
 import { appbar, providerCard } from '../components.js'
 
 export default async function profileView() {
   const node = h('div', {})
-  const body = h('div', { class: 'screen stack gap-5' })
+  const body = h('div', { class: 'screen stack gap-5 split profile' })
+  const matchLabel = webLayout.matches ? 'Match my device' : 'Match my phone'
   node.append(appbar({ title: 'Profile' }), body)
 
   const user = state.user
@@ -43,7 +45,7 @@ export default async function profileView() {
   )
 
   /* --- Saved servicemen -------------------------------------------------- */
-  const savedWrap = h('section', { class: 'stack gap-3' })
+  const savedWrap = h('section', { class: 'stack gap-3 profile__saved' })
   const savedList = h('div', { class: 'stack gap-3' })
   savedWrap.append(h('h2', { class: 'h4' }, 'Saved servicemen'), savedList)
 
@@ -61,7 +63,7 @@ export default async function profileView() {
   /* --- Preferences ------------------------------------------------------- */
   const prefs = h(
     'section',
-    { class: 'stack gap-3' },
+    { class: 'stack gap-3 profile__prefs' },
     h('h2', { class: 'h4' }, 'Preferences'),
     h(
       'div',
@@ -75,7 +77,7 @@ export default async function profileView() {
       }),
       navRow({
         title: 'Appearance',
-        subtitle: { system: 'Match my phone', light: 'Light', dark: 'Dark' }[state.prefs.theme],
+        subtitle: { system: matchLabel, light: 'Light', dark: 'Dark' }[state.prefs.theme],
         iconName: 'moon',
         hue: 260,
         onClick: chooseTheme,
@@ -115,7 +117,7 @@ export default async function profileView() {
 
   const provider = h(
     'section',
-    { class: 'stack gap-3' },
+    { class: 'stack gap-3 profile__listing' },
     h('h2', { class: 'h4' }, listing ? 'My serviceman listing' : 'Earn on FixitLIB'),
     listing
       ? h(
@@ -175,7 +177,7 @@ export default async function profileView() {
   /* --- Support & account ------------------------------------------------- */
   const support = h(
     'section',
-    { class: 'stack gap-3' },
+    { class: 'stack gap-3 profile__support' },
     h('h2', { class: 'h4' }, 'Support'),
     h(
       'div',
@@ -191,7 +193,7 @@ export default async function profileView() {
   const signOutBtn = h(
     'button',
     {
-      class: 'btn btn--outline btn--block',
+      class: 'btn btn--outline btn--block profile__signout',
       onclick: async () => {
         haptic()
         const ok = await confirmSheet({
@@ -207,7 +209,11 @@ export default async function profileView() {
     'Sign out'
   )
 
-  body.append(head, savedWrap, prefs, provider, support, signOutBtn)
+  // Two columns on the web, one on a phone — where the order is set in app.css.
+  body.append(
+    h('div', { class: 'split__main' }, head, savedWrap, provider),
+    h('div', { class: 'split__side' }, prefs, support, signOutBtn)
+  )
 
   /* ======================================================================
      Sheets
@@ -298,7 +304,7 @@ export default async function profileView() {
     const draw = () =>
       wrap.replaceChildren(
         ...[
-          ['system', 'Match my phone', 'Follow the system setting'],
+          ['system', matchLabel, 'Follow the system setting'],
           ['light', 'Light', 'Always light'],
           ['dark', 'Dark', 'Always dark — easier on data-saving screens'],
         ].map(([id, title, subtitle]) =>
